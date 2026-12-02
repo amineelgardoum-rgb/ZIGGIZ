@@ -15,6 +15,8 @@ jobs:
   terraform:
     name: Terraform (fmt, validate, plan)
     runs-on: ubuntu-latest
+    env:
+      AZURE_CREDENTIALS_CONFIGURED: ${{ secrets.AZURE_SERVICE_CONNECTION != '' }}
     defaults:
       run:
         working-directory: infra
@@ -26,11 +28,6 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: '1.9.8'
-
-      - name: Azure login
-        uses: azure/login@v2
-        with:
-          creds: ${{ secrets.AZURE_SERVICE_CONNECTION }}
 
       - name: Terraform fmt
         run: terraform fmt -check -recursive
@@ -74,8 +71,19 @@ jobs:
           youcanpay_sandbox      = "false"
           EOF
 
+      - name: Azure login
+        if: ${{ env.AZURE_CREDENTIALS_CONFIGURED == 'true' }}
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_SERVICE_CONNECTION }}
+
       - name: Terraform Plan
+        if: ${{ env.AZURE_CREDENTIALS_CONFIGURED == 'true' }}
         run: terraform plan -input=false -lock-timeout=5m
+
+      - name: Skip Terraform Plan without Azure credentials
+        if: ${{ env.AZURE_CREDENTIALS_CONFIGURED != 'true' }}
+        run: echo "Skipping Terraform plan because AZURE_SERVICE_CONNECTION is not configured."
 
       # Apply is intentionally manual: this repo uses local Terraform state
       # (infra/terraform.tfstate, gitignored). Applying from CI without a
