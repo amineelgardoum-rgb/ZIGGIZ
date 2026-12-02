@@ -50,7 +50,8 @@ export default function Loader({ onReady }) {
   return (
     <AnimatePresence>
       <motion.div
-        className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-8 bg-ocean-deep text-white"
+        data-testid="site-loader"
+        className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-8 bg-sand text-ink"
         animate={{ y: exiting ? '-105%' : '0%' }}
         transition={{ duration: EXIT_MS / 1000, ease: [0.65, 0, 0.35, 1] }}
       >
@@ -59,16 +60,19 @@ export default function Loader({ onReady }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 200, damping: 22 }}
         >
-          <Logo className="text-2xl" />
+          <Logo light={false} />
         </motion.div>
-        <div className="h-px w-40 overflow-hidden rounded-full bg-white/20">
+        <div className="h-px w-40 overflow-hidden rounded-full bg-ink/15">
           <motion.div
-            className="h-full origin-left bg-white"
+            className="h-full origin-left bg-ocean"
             initial={{ scaleX: 0 }}
             animate={{ scaleX: 1 }}
             transition={{ duration: (MIN_VISIBLE_MS - 120) / 1000, delay: 0.12, ease: [0.65, 0, 0.35, 1] }}
           />
         </div>
+        <p className="text-[0.6rem] font-semibold uppercase tracking-[0.28em] text-ink-soft">
+          Taghazout · Morocco
+        </p>
       </motion.div>
     </AnimatePresence>
   );

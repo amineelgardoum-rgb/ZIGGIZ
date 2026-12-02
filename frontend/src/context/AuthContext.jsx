@@ -2,12 +2,36 @@ import { createContext, useContext, useState, useEffect } from 'react';
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
+function readStoredUser() {
+  try {
     const saved = localStorage.getItem('auth_user');
     return saved ? JSON.parse(saved) : null;
-  });
-  const [token, setToken] = useState(() => localStorage.getItem('auth_token'));
+  } catch {
+    return null;
+  }
+}
+
+function isExpired(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now();
+  } catch {
+    return true;
+  }
+}
+
+function readStoredToken() {
+  try {
+    const stored = localStorage.getItem('auth_token');
+    return stored && !isExpired(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [token, setToken] = useState(readStoredToken);
+  const [user, setUser] = useState(() => (readStoredToken() ? readStoredUser() : null));
 
   useEffect(() => {
     if (token && user) {
@@ -29,7 +53,7 @@ export function AuthProvider({ children }) {
     setToken(null);
   };
 
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = Boolean(token) && user?.role === 'ADMIN';
 
   return (
     <AuthContext.Provider value={{ user, token, isAdmin, login, logout }}>

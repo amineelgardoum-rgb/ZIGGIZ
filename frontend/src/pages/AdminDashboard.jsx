@@ -10,9 +10,9 @@ import { useAuth } from '../context/AuthContext';
 import { API_BASE } from '../lib/api';
 
 const STATUS_COLORS = {
-  PENDING: 'bg-yellow-500/20 text-yellow-300',
-  CONFIRMED: 'bg-green-500/20 text-green-300',
-  CANCELLED: 'bg-red-500/20 text-red-300',
+  PENDING: 'bg-sun/15 text-clay',
+  CONFIRMED: 'bg-ocean/10 text-ocean',
+  CANCELLED: 'bg-coral/10 text-coral',
 };
 
 const STATUS_ICONS = {
@@ -32,9 +32,23 @@ export default function AdminDashboard() {
 
   const authHeaders = { Authorization: `Bearer ${token}` };
 
+  // A stale/expired token must not leave the dashboard in a broken state.
+  const authFetch = async (url, options = {}) => {
+    const res = await fetch(url, {
+      ...options,
+      headers: { ...authHeaders, ...(options.headers || {}) },
+    });
+    if (res.status === 401) {
+      logout();
+      navigate('/signin', { replace: true });
+      throw new Error('Session expired');
+    }
+    return res;
+  };
+
   const fetchBookings = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/bookings`, { headers: authHeaders });
+      const res = await authFetch(`${API_BASE}/api/bookings`);
       if (!res.ok) throw new Error('Failed to load bookings');
       setBookings(await res.json());
     } catch (err) {
@@ -44,7 +58,7 @@ export default function AdminDashboard() {
 
   const fetchReviews = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/reviews/all`, { headers: authHeaders });
+      const res = await authFetch(`${API_BASE}/api/reviews/all`);
       if (!res.ok) throw new Error('Failed to load reviews');
       setReviews(await res.json());
     } catch (err) {
@@ -59,7 +73,7 @@ export default function AdminDashboard() {
 
   const updateBookingStatus = async (id, status) => {
     try {
-      const res = await fetch(`${API_BASE}/api/bookings/${id}/status`, {
+      const res = await authFetch(`${API_BASE}/api/bookings/${id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ status }),
@@ -74,7 +88,7 @@ export default function AdminDashboard() {
   const deleteBooking = async (id) => {
     if (!confirm('Delete this booking?')) return;
     try {
-      const res = await fetch(`${API_BASE}/api/bookings/${id}`, {
+      const res = await authFetch(`${API_BASE}/api/bookings/${id}`, {
         method: 'DELETE',
         headers: authHeaders,
       });
@@ -87,7 +101,7 @@ export default function AdminDashboard() {
 
   const approveReview = async (id) => {
     try {
-      const res = await fetch(`${API_BASE}/api/reviews/${id}/approve`, {
+      const res = await authFetch(`${API_BASE}/api/reviews/${id}/approve`, {
         method: 'PATCH',
         headers: authHeaders,
       });
@@ -100,7 +114,7 @@ export default function AdminDashboard() {
 
   const rejectReview = async (id) => {
     try {
-      const res = await fetch(`${API_BASE}/api/reviews/${id}/reject`, {
+      const res = await authFetch(`${API_BASE}/api/reviews/${id}/reject`, {
         method: 'PATCH',
         headers: authHeaders,
       });
@@ -114,7 +128,7 @@ export default function AdminDashboard() {
   const deleteReview = async (id) => {
     if (!confirm('Delete this review?')) return;
     try {
-      const res = await fetch(`${API_BASE}/api/reviews/${id}`, {
+      const res = await authFetch(`${API_BASE}/api/reviews/${id}`, {
         method: 'DELETE',
         headers: authHeaders,
       });
@@ -134,127 +148,149 @@ export default function AdminDashboard() {
   const approvedReviews = reviews.filter((r) => r.displayed);
 
   return (
-    <div className="min-h-svh bg-sand">
-      <div className="relative isolate min-h-svh overflow-hidden rounded-[2rem] bg-ocean-deep text-white">
-        <div className="absolute inset-0 -z-10">
-          <img src="/images/background/taghazout.jpg" alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
-          <div className="absolute inset-0 bg-ocean-deep/80" />
-        </div>
+    <div className="min-h-svh bg-sand p-2 sm:p-3">
+      <div className="min-h-[calc(100svh-1rem)] overflow-hidden rounded-[2rem] bg-sand-deep">
+        <header className="relative overflow-hidden bg-ocean-deep px-6 py-6 text-foam sm:px-10 sm:py-8">
+          <div className="pointer-events-none absolute inset-0 pattern-zellige opacity-25" aria-hidden="true" />
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <Eyebrow tone="light">Admin Dashboard</Eyebrow>
+              <StackedLines
+                lines={['Reservations', 'desk']}
+                className="mt-3 font-display text-4xl font-medium leading-[0.95] tracking-tight text-foam sm:text-5xl"
+              />
+              <p className="mt-2 text-sm text-foam/65">Welcome back, {user?.fullName || 'Admin'}</p>
+            </div>
 
-        <header className="flex items-center justify-between px-6 pt-6 sm:px-10 sm:pt-8">
-          <Link to="/" className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2.5 text-xs font-medium uppercase tracking-wide backdrop-blur transition-colors hover:bg-white/20">
-            <ArrowLeft className="size-4 rtl:-scale-x-100" />
-            Home
-          </Link>
-          <div className="flex items-center gap-3">
-            <LanguageSwitcher />
-            <button onClick={handleLogout} className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2.5 text-xs font-medium uppercase tracking-wide backdrop-blur transition-colors hover:bg-white/20">
-              <LogOut className="size-4" />
-              Logout
-            </button>
-            <div className="hidden sm:block"><Logo /></div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/"
+                className="flex items-center gap-2 rounded-full border border-foam/20 bg-foam/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-foam backdrop-blur transition-colors hover:bg-foam/20"
+              >
+                <ArrowLeft className="size-4 rtl:-scale-x-100" />
+                Home
+              </Link>
+              <LanguageSwitcher />
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-2 rounded-full border border-foam/20 bg-foam/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-foam backdrop-blur transition-colors hover:bg-foam/20"
+              >
+                <LogOut className="size-4" />
+                Logout
+              </button>
+              <div className="hidden sm:block">
+                <Logo />
+              </div>
+            </div>
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-4xl px-6 pb-16 pt-10 sm:pt-14">
-          <div className="text-center">
-            <span className="inline-flex rounded-full border border-white/15 bg-black/30 px-4 py-2 backdrop-blur-md">
-              <Eyebrow tone="light">Admin Dashboard</Eyebrow>
-            </span>
-            <StackedLines lines={['Manage']} className="mt-4 font-display text-4xl font-medium leading-[0.95] tracking-tight sm:text-5xl" />
-            <p className="mt-2 text-sm text-white/60">Welcome back, {user?.fullName || 'Admin'}</p>
-          </div>
+        <main className="px-4 py-6 sm:px-10 sm:py-10">
+          <div className="mx-auto w-full max-w-5xl">
+            <div className="flex flex-wrap gap-2">
+              {['bookings', 'reviews'].map((tabName) => (
+                <button
+                  key={tabName}
+                  onClick={() => setTab(tabName)}
+                  className={`rounded-full px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] transition-colors ${
+                    tab === tabName
+                      ? 'bg-ocean-deep text-foam'
+                      : 'border border-hairline bg-foam text-ink-soft hover:border-ocean hover:text-ocean'
+                  }`}
+                >
+                  {tabName}
+                  {tabName === 'reviews' && pendingReviews.length > 0 && (
+                    <span className="ml-2 rounded-full bg-coral px-2 py-0.5 text-[0.65rem] text-foam">
+                      {pendingReviews.length}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
 
-          <div className="mt-8 flex justify-center gap-2">
-            {['bookings', 'reviews'].map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`rounded-full px-6 py-2.5 text-sm font-medium uppercase tracking-wide transition-colors ${
-                  tab === t ? 'bg-sun text-ocean-deep' : 'bg-white/10 text-white/70 hover:bg-white/20'
-                }`}
-              >
-                {t}
-                {t === 'reviews' && pendingReviews.length > 0 && (
-                  <span className="ml-2 rounded-full bg-coral px-2 py-0.5 text-xs text-white">{pendingReviews.length}</span>
-                )}
-              </button>
-            ))}
-          </div>
+            {error && <p className="mt-4 text-center text-sm text-coral">{error}</p>}
 
-          {error && <p className="mt-4 text-center text-sm text-coral">{error}</p>}
-
-          {loading ? (
-            <p className="mt-8 text-center text-white/50">Loading...</p>
-          ) : tab === 'bookings' ? (
-            bookings.length === 0 ? (
-              <p className="mt-8 text-center text-white/50">No reservations yet.</p>
-            ) : (
-              <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ type: 'spring', stiffness: 200, damping: 26, delay: 0.15 }} className="mt-8 flex flex-col gap-3">
-                {bookings.map((b) => {
-                  const StatusIcon = STATUS_ICONS[b.status] || Clock;
-                  return (
-                    <div key={b.id} className="rounded-2xl border border-white/15 bg-black/30 p-4 backdrop-blur-md sm:p-5">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-medium">{b.customerName}</span>
-                            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[b.status]}`}>
-                              <StatusIcon className="h-3 w-3" />{b.status}
-                            </span>
+            {loading ? (
+              <p className="mt-8 text-center text-ink-soft">Loading...</p>
+            ) : tab === 'bookings' ? (
+              bookings.length === 0 ? (
+                <p className="mt-8 text-center text-ink-soft">No reservations yet.</p>
+              ) : (
+                <motion.div
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 200, damping: 26, delay: 0.15 }}
+                  className="mt-6 flex flex-col gap-3"
+                >
+                  {bookings.map((b) => {
+                    const StatusIcon = STATUS_ICONS[b.status] || Clock;
+                    return (
+                      <div key={b.id} className="rounded-2xl border border-hairline bg-foam p-4 shadow-[0_18px_50px_-40px_rgba(11,59,58,0.55)] sm:p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium text-ink">{b.customerName}</span>
+                              <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_COLORS[b.status] || 'bg-sand-deep text-ink-soft'}`}>
+                                <StatusIcon className="h-3 w-3" />
+                                {b.status}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-sm text-ink-soft">{b.serviceName} — {b.optionName}</p>
+                            <p className="mt-1 text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-ink-soft/70">
+                              {b.paymentMethod === 'CARD' ? 'Card payment' : 'Cash on arrival'}
+                            </p>
+                            <p className="text-xs text-ink-soft/70">{b.date}{b.time ? ` at ${b.time}` : ''} · {b.people} {b.people === 1 ? 'person' : 'people'}</p>
+                            <p className="text-xs text-ink-soft/70">{b.customerEmail}</p>
+                            {b.message && <p className="mt-1 text-xs italic text-ink-soft">"{b.message}"</p>}
                           </div>
-                          <p className="mt-1 text-sm text-white/60">{b.serviceName} — {b.optionName}</p>
-                          <p className="text-xs text-white/40">{b.date}{b.time ? ` at ${b.time}` : ''} · {b.people} {b.people === 1 ? 'person' : 'people'}</p>
-                          <p className="text-xs text-white/40">{b.customerEmail}</p>
-                          {b.message && <p className="mt-1 text-xs text-white/50 italic">"{b.message}"</p>}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {b.status === 'PENDING' && (
-                            <>
-                              <button onClick={() => updateBookingStatus(b.id, 'CONFIRMED')} className="rounded-full bg-green-500/20 p-2 text-green-300 transition-colors hover:bg-green-500/30" title="Confirm">
-                                <Check className="h-4 w-4" />
-                              </button>
-                              <button onClick={() => updateBookingStatus(b.id, 'CANCELLED')} className="rounded-full bg-red-500/20 p-2 text-red-300 transition-colors hover:bg-red-500/30" title="Cancel">
-                                <X className="h-4 w-4" />
-                              </button>
-                            </>
-                          )}
-                          <button onClick={() => deleteBooking(b.id)} className="rounded-full bg-white/10 p-2 text-white/50 transition-colors hover:bg-white/20 hover:text-white" title="Delete">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          <div className="flex items-center gap-2">
+                            {b.status === 'PENDING' && (
+                              <>
+                                <button onClick={() => updateBookingStatus(b.id, 'CONFIRMED')} className="rounded-full bg-ocean/10 p-2 text-ocean transition-colors hover:bg-ocean/20" title="Confirm">
+                                  <Check className="h-4 w-4" />
+                                </button>
+                                <button onClick={() => updateBookingStatus(b.id, 'CANCELLED')} className="rounded-full bg-coral/10 p-2 text-coral transition-colors hover:bg-coral/20" title="Cancel">
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </>
+                            )}
+                            <button onClick={() => deleteBooking(b.id)} className="rounded-full bg-sand-deep p-2 text-ink-soft transition-colors hover:bg-coral/10 hover:text-coral" title="Delete">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
                       </div>
+                    );
+                  })}
+                </motion.div>
+              )
+            ) : (
+              <div className="mt-6 flex flex-col gap-6">
+                {pendingReviews.length > 0 && (
+                  <div>
+                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-clay">Pending approval ({pendingReviews.length})</h3>
+                    <div className="flex flex-col gap-3">
+                      {pendingReviews.map((review) => (
+                        <ReviewCard key={review.id} review={review} onApprove={approveReview} onReject={rejectReview} onDelete={deleteReview} />
+                      ))}
                     </div>
-                  );
-                })}
-              </motion.div>
-            )
-          ) : (
-            <div className="mt-8 flex flex-col gap-6">
-              {pendingReviews.length > 0 && (
-                <div>
-                  <h3 className="mb-3 text-sm font-medium uppercase tracking-wide text-yellow-300">Pending approval ({pendingReviews.length})</h3>
-                  <div className="flex flex-col gap-3">
-                    {pendingReviews.map((r) => (
-                      <ReviewCard key={r.id} review={r} onApprove={approveReview} onReject={rejectReview} onDelete={deleteReview} />
-                    ))}
                   </div>
-                </div>
-              )}
-              {approvedReviews.length > 0 && (
-                <div>
-                  <h3 className="mb-3 text-sm font-medium uppercase tracking-wide text-green-300">Approved ({approvedReviews.length})</h3>
-                  <div className="flex flex-col gap-3">
-                    {approvedReviews.map((r) => (
-                      <ReviewCard key={r.id} review={r} onApprove={approveReview} onReject={rejectReview} onDelete={deleteReview} />
-                    ))}
+                )}
+                {approvedReviews.length > 0 && (
+                  <div>
+                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-ocean">Approved ({approvedReviews.length})</h3>
+                    <div className="flex flex-col gap-3">
+                      {approvedReviews.map((review) => (
+                        <ReviewCard key={review.id} review={review} onApprove={approveReview} onReject={rejectReview} onDelete={deleteReview} />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
-              {reviews.length === 0 && <p className="text-center text-white/50">No reviews yet.</p>}
-            </div>
-          )}
-        </div>
+                )}
+                {reviews.length === 0 && <p className="text-center text-ink-soft">No reviews yet.</p>}
+              </div>
+            )}
+          </div>
+        </main>
       </div>
     </div>
   );
@@ -262,40 +298,42 @@ export default function AdminDashboard() {
 
 function ReviewCard({ review: r, onApprove, onReject, onDelete }) {
   return (
-    <div className="rounded-2xl border border-white/15 bg-black/30 p-4 backdrop-blur-md sm:p-5">
+    <div className="rounded-2xl border border-hairline bg-foam p-4 shadow-[0_18px_50px_-40px_rgba(11,59,58,0.55)] sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-medium">{r.authorName}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-ink">{r.authorName}</span>
             {r.displayed ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-green-500/20 px-2.5 py-0.5 text-xs font-medium text-green-300">
-                <Eye className="h-3 w-3" />Visible
+              <span className="inline-flex items-center gap-1 rounded-full bg-ocean/10 px-2.5 py-0.5 text-xs font-medium text-ocean">
+                <Eye className="h-3 w-3" />
+                Visible
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-yellow-500/20 px-2.5 py-0.5 text-xs font-medium text-yellow-300">
-                <EyeOff className="h-3 w-3" />Hidden
+              <span className="inline-flex items-center gap-1 rounded-full bg-sun/15 px-2.5 py-0.5 text-xs font-medium text-clay">
+                <EyeOff className="h-3 w-3" />
+                Hidden
               </span>
             )}
           </div>
-          {r.authorRole && <p className="mt-1 text-xs text-white/40">{r.authorRole}</p>}
+          {r.authorRole && <p className="mt-1 text-xs text-ink-soft">{r.authorRole}</p>}
           <div className="mt-1 flex items-center gap-0.5">
             {Array.from({ length: 5 }).map((_, i) => (
-              <Star key={i} className={`h-3 w-3 ${i < r.rating ? 'fill-sun text-sun' : 'text-white/20'}`} />
+              <Star key={i} className={`h-3 w-3 ${i < r.rating ? 'fill-sun text-sun' : 'text-hairline'}`} />
             ))}
           </div>
-          <p className="mt-2 text-sm text-white/70 italic">"{r.quote}"</p>
+          <p className="mt-2 text-sm italic text-ink-soft">"{r.quote}"</p>
         </div>
         <div className="flex items-center gap-2">
           {!r.displayed ? (
-            <button onClick={() => onApprove(r.id)} className="rounded-full bg-green-500/20 p-2 text-green-300 transition-colors hover:bg-green-500/30" title="Approve">
+            <button onClick={() => onApprove(r.id)} className="rounded-full bg-ocean/10 p-2 text-ocean transition-colors hover:bg-ocean/20" title="Approve">
               <Eye className="h-4 w-4" />
             </button>
           ) : (
-            <button onClick={() => onReject(r.id)} className="rounded-full bg-yellow-500/20 p-2 text-yellow-300 transition-colors hover:bg-yellow-500/30" title="Hide">
+            <button onClick={() => onReject(r.id)} className="rounded-full bg-sun/15 p-2 text-clay transition-colors hover:bg-sun/25" title="Hide">
               <EyeOff className="h-4 w-4" />
             </button>
           )}
-          <button onClick={() => onDelete(r.id)} className="rounded-full bg-white/10 p-2 text-white/50 transition-colors hover:bg-white/20 hover:text-white" title="Delete">
+          <button onClick={() => onDelete(r.id)} className="rounded-full bg-sand-deep p-2 text-ink-soft transition-colors hover:bg-coral/10 hover:text-coral" title="Delete">
             <Trash2 className="h-4 w-4" />
           </button>
         </div>

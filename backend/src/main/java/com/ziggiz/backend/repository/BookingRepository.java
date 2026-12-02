@@ -4,6 +4,8 @@ import com.ziggiz.backend.model.Booking;
 import com.ziggiz.backend.model.BookingStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -29,13 +31,27 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByStatus(BookingStatus status);
 
     /**
-     * A cancelled booking must not keep a time slot blocked forever, therefore
-     * the status is part of the query.
+     * Slots belong to the option, not the whole service: two different
+     * excursions of the same service may run at the same time. A cancelled
+     * booking must not keep its slot blocked forever, therefore the status is
+     * part of the query.
+     *
+     * Native SQL with an explicit CAST is required on SQL Server: Hibernate
+     * binds LocalTime as datetime, and SQL Server refuses to compare that with
+     * the time column ("data types time and datetime are incompatible").
      */
-    boolean existsByOptionServiceIdAndDateAndSessionTimeAndStatusNot(
-            Long serviceId,
-            LocalDate date,
-            LocalTime sessionTime,
-            BookingStatus excludedStatus
+    @Query(value = """
+            SELECT COUNT(*)
+            FROM bookings b
+            WHERE b.option_id = :optionId
+              AND b.date = :date
+              AND b.session_time = CAST(:sessionTime AS time)
+              AND b.status <> :excludedStatus
+            """, nativeQuery = true)
+    long countBookedSlots(
+            @Param("optionId") Long optionId,
+            @Param("date") LocalDate date,
+            @Param("sessionTime") LocalTime sessionTime,
+            @Param("excludedStatus") String excludedStatus
     );
 }

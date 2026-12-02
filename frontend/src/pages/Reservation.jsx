@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, Banknote, Check, CreditCard, Loader2 } from 'lucide-react';
@@ -8,7 +8,7 @@ import { Eyebrow } from '../components/UI';
 import { StackedLines } from '../components/RevealText';
 import { useI18n } from '../i18n/I18nContext';
 import { getLenis } from '../hooks/useLenis';
-import { submitReservation, fetchServices, initiatePayment, getPaymentStatus } from '../lib/api';
+import { submitReservation, fetchServices, initiatePayment, getPaymentAvailability, getPaymentStatus } from '../lib/api';
 import { validateReservation, MAX_PEOPLE } from '../lib/validate';
 import PaymentForm from '../components/PaymentForm';
 
@@ -16,10 +16,9 @@ const TIME_SLOTS = ['08:00', '10:00', '14:00', '16:00'];
 const PAYMENT_POLL_INTERVAL_MS = 2000;
 const PAYMENT_POLL_TIMEOUT_MS = 60000;
 
-// The reservation form books the pricing-sheet catalogue only. These are the
-// canonical backend service/option names, mirrored here so the form is usable
-// before `/api/services` responds (or if it fails).
-const PRICING_SERVICE_NAMES = ['Excursions', 'Surf Retreats'];
+// Canonical backend service names, ordered so the priced catalogue opens
+// first. The form is usable before `/api/services` responds (or if it fails).
+const SERVICE_ORDER = ['Excursions', 'Surf Retreats', 'Surf Lessons', 'Quad Trips', 'Boat Trips', 'Surf Hostel'];
 
 const FALLBACK_ENTRIES = [
   { service: 'Excursions', option: 'Agadir Tour', note: 'Kasbah viewpoint, harbour, souk, marina, argan oil', priceMad: 300, times: ['10:00', '15:00'], requiresTime: true },
@@ -40,14 +39,15 @@ const FALLBACK_ENTRIES = [
   { service: 'Surf Retreats', option: '10-Day Blissful Retreat', note: 'Daily lessons, meals, stay & surf transfers — per person; Bonus 2-day trip', priceMad: null, times: null, requiresTime: false },
 ];
 
-function flattenPricingServices(data) {
+function flattenServices(data) {
   if (!Array.isArray(data)) return null;
   const entries = [];
+  const ordered = [
+    ...SERVICE_ORDER.map((name) => data.find((svc) => svc?.name === name)).filter(Boolean),
+    ...data.filter((svc) => !SERVICE_ORDER.includes(svc?.name)),
+  ];
 
-  for (const serviceName of PRICING_SERVICE_NAMES) {
-    const parent = data.find((svc) => svc?.name === serviceName);
-    if (!parent) continue;
-
+  for (const parent of ordered) {
     const requiresTime = Boolean(parent.requiresTime);
     for (const option of parent.options || []) {
       entries.push({
@@ -88,11 +88,20 @@ export default function Reservation() {
   const { t } = useI18n();
   const [params] = useSearchParams();
   const [services, setServices] = useState(FALLBACK_ENTRIES);
+  const requestedService = params.get('service');
 
-  const [selection, setSelection] = useState(() =>
-    clampIndex(params.get('service'), FALLBACK_ENTRIES.length - 1)
-  );
-  const [status, setStatus] = useState(() => (params.get('payment') === 'success' ? 'done' : 'idle'));
+  const [selection, setSelection] = useState(() => {
+    if (params.get('category') === 'retreat') {
+      return FALLBACK_ENTRIES.findIndex((entry) => entry.service === 'Surf Retreats');
+    }
+    const byName = FALLBACK_ENTRIES.findIndex(
+      (entry) => entry.service.toLowerCase() === (requestedService || '').toLowerCase()
+    );
+    return byName >= 0 ? byName : clampIndex(requestedService, FALLBACK_ENTRIES.length - 1);
+  });
+  const paymentReturn = ['success', 'error'].includes(params.get('payment'));
+  const [status, setStatus] = useState(paymentReturn ? 'confirming' : 'idle');
+  const [cardAvailable, setCardAvailable] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [serverMessage, setServerMessage] = useState(null);
@@ -123,16 +132,25 @@ export default function Reservation() {
   }, []);
 
   useEffect(() => {
+    getPaymentAvailability().then((data) => setCardAvailable(data.enabled === true)).catch(() => {});
     fetchServices()
       .then((data) => {
-        const flattened = flattenPricingServices(data);
+        const flattened = flattenServices(data);
         if (flattened) {
           setServices(flattened);
-          setSelection((prev) => Math.min(prev, flattened.length - 1));
+          setSelection((prev) => {
+            const requested = requestedService
+              ? flattened.findIndex((entry) => entry.service.toLowerCase() === requestedService.toLowerCase())
+              : -1;
+            if (requested >= 0) return requested;
+            const selected = FALLBACK_ENTRIES[prev];
+            const index = flattened.findIndex((entry) => entry.service === selected?.service && entry.option === selected.option);
+            return Math.max(0, index);
+          });
         }
       })
       .catch(() => {});
-  }, []);
+  }, [requestedService]);
 
   const pickService = (i) => {
     setSelection(i);
@@ -151,7 +169,7 @@ export default function Reservation() {
     ? [...optionTimes].map(String).sort()
     : TIME_SLOTS;
   // Price-on-request options cannot be paid online: fall back to pay on arrival.
-  const effectivePaymentMethod = hasPrice ? paymentMethod : 'arrival';
+  const effectivePaymentMethod = hasPrice && cardAvailable ? paymentMethod : 'arrival';
 
   const clearFieldError = (fieldName) => {
     setFieldErrors((prev) => {
@@ -188,6 +206,7 @@ export default function Reservation() {
       name: raw.name,
       email: raw.email,
       message: raw.message || '',
+      paymentMethod: effectivePaymentMethod === 'arrival' ? 'CASH' : 'CARD',
     };
 
     setFirstName((raw.name || '').toString().split(' ')[0]);
@@ -197,7 +216,7 @@ export default function Reservation() {
     setPaymentFailure(null);
     setOutcome(null);
     try {
-      const created = await submitReservation(payload);
+      const { booking: created } = await submitReservation(payload);
       setBooking({ id: created.id, email: payload.email });
 
       if (effectivePaymentMethod === 'arrival') {
@@ -210,6 +229,7 @@ export default function Reservation() {
         // Try to initiate payment. If it fails (e.g. priced on request),
         // we still show the success message for the booking.
         const payment = await initiatePayment(created.id, payload.email);
+        try { sessionStorage.setItem('ziggiz-payment', JSON.stringify({ id: created.id, email: payload.email })); } catch { /* Storage can be disabled. */ }
         setPaymentData(payment);
         setStatus('payment');
       } catch (payErr) {
@@ -226,7 +246,7 @@ export default function Reservation() {
 
   // Never trust the browser result: YouCan Pay's signed webhook is what moves
   // the payment to PAID and the booking to CONFIRMED, so poll the backend.
-  const handlePaid = async () => {
+  const confirmPayment = useCallback(async (booking) => {
     if (!booking?.id || !booking?.email) {
       setOutcome('pending-confirmation');
       setStatus('done');
@@ -242,6 +262,7 @@ export default function Reservation() {
         if (!mountedRef.current) return;
 
         if (payment?.status === 'PAID') {
+          try { sessionStorage.removeItem('ziggiz-payment'); } catch { /* Storage can be disabled. */ }
           setOutcome('paid');
           setStatus('done');
           return;
@@ -265,7 +286,15 @@ export default function Reservation() {
       setOutcome('pending-confirmation');
       setStatus('done');
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!paymentReturn) return;
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('ziggiz-payment')); } catch { /* Missing return context. */ }
+    setBooking(saved);
+    confirmPayment(saved);
+  }, [paymentReturn, confirmPayment]);
 
   const handleRetryPayment = async () => {
     if (!booking?.id || !booking?.email) return;
@@ -291,303 +320,332 @@ export default function Reservation() {
   };
 
   const r = t.reservation;
-  const isPaymentSuccess = params.get('payment') === 'success';
   const isSummary = !['idle', 'sending', 'retrying'].includes(status);
-  const doneTitle = isPaymentSuccess
-    ? r.paymentSuccessTitle || 'Payment Successful!'
-    : outcome === 'paid'
+  const doneTitle = outcome === 'pending-confirmation' ? r.paymentUnverifiedTitle : outcome === 'paid'
       ? r.paymentPaidTitle || 'Payment confirmed'
       : outcome === 'failed'
         ? r.paymentFailedTitle || 'Payment failed'
         : r.doneTitle;
 
-  const doneBody = isPaymentSuccess
-    ? r.paymentSuccessBody || 'Your booking has been confirmed. We look forward to seeing you!'
-    : outcome === 'paid'
+  const doneBody = outcome === 'paid'
       ? r.paymentPaidBody || 'Your booking is confirmed — we look forward to seeing you!'
       : outcome === 'arrival'
         ? r.arrivalNote || 'Your spot is reserved. Please pay in cash when you arrive.'
         : outcome === 'contact'
           ? r.contactNote || 'Our team will contact you shortly to arrange payment.'
           : outcome === 'pending-confirmation'
-            ? r.paymentPendingConfirmation || 'Payment received — we are confirming your booking shortly.'
+            ? r.paymentUnverifiedBody
             : `${firstName ? `${r.doneThanks.replace('{name}', firstName)} ` : ''}${r.doneBody}`;
+  const summaryTitle = status === 'confirming' ? (r.paymentConfirming || 'Confirming your payment…') : doneTitle;
+  const asideHeading = isSummary ? [summaryTitle] : r.titleLines;
 
   return (
-    <div className="min-h-svh bg-sand">
-      <div className="relative isolate min-h-svh overflow-hidden rounded-[2rem] bg-ocean-deep text-white">
-        <div className="absolute inset-0 -z-10">
-          <img
-            src="/images/background/taghazout.jpg"
-            alt=""
-            className="h-full w-full object-cover"
-            loading="lazy"
-            decoding="async"
-          />
-          <div className="absolute inset-0 bg-ocean-deep/80" />
-        </div>
-
-        <header className="flex items-center justify-between px-6 pt-6 sm:px-10 sm:pt-8">
-          <Link
-            to="/"
-            className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2.5 text-xs font-medium uppercase tracking-wide backdrop-blur transition-colors hover:bg-white/20"
-          >
-            <ArrowLeft className="size-4 rtl:-scale-x-100" />
-            {r.back}
-          </Link>
-          <div className="flex items-center gap-3">
-            <LanguageSwitcher />
-            <div className="hidden sm:block">
-              <Logo />
+    <div className="min-h-svh bg-sand p-2 sm:p-3">
+      <div className="relative isolate min-h-[calc(100svh-1rem)] overflow-hidden rounded-[2rem] bg-sand-deep">
+        <div className="grid lg:grid-cols-[0.82fr_1.18fr]">
+          <aside className="relative flex min-h-[27rem] flex-col justify-between overflow-hidden bg-ocean-deep p-6 text-foam sm:p-10 lg:min-h-[calc(100svh-1.5rem)]">
+            <div className="absolute inset-0 -z-10">
+              <img
+                src="/images/background/taghazout.jpg"
+                alt=""
+                className="h-full w-full object-cover"
+                loading="lazy"
+                decoding="async"
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-ocean-deep/90 via-ocean-deep/55 to-ocean-deep/90" />
             </div>
-          </div>
-        </header>
 
-        <div className="mx-auto w-full max-w-2xl px-6 pb-16 pt-10 sm:pt-14">
-          <div className="text-center">
-            <span className="inline-flex rounded-full border border-white/15 bg-black/30 px-4 py-2 backdrop-blur-md">
-              <Eyebrow tone="light">{r.eyebrow}</Eyebrow>
-            </span>
-            <StackedLines
-              lines={isSummary ? [doneTitle] : r.titleLines}
-              className="mt-4 font-display text-4xl font-medium leading-[0.95] tracking-tight sm:text-5xl"
-            />
-          </div>
-
-          {status === 'idle' || status === 'sending' ? (
-            <motion.form
-              onSubmit={handleSubmit}
-              onChange={(e) => clearFieldError(e.target.name)}
-              noValidate
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 200, damping: 26, delay: 0.15 }}
-              className="flex flex-col gap-4 rounded-3xl border border-white/15 bg-black/30 p-6 backdrop-blur-md sm:p-8"
-            >
-              <div className="grid gap-4">
-                <Select
-                  label={r.serviceLabel}
-                  name="service"
-                  value={selection}
-                  onChange={(e) => pickService(Number(e.target.value))}
-                  options={services.map((entry, i) => ({ value: i, label: entry.option }))}
-                />
-                {selectedEntry?.note && (
-                  <p className="-mt-2 text-xs leading-relaxed text-white/55">{selectedEntry.note}</p>
-                )}
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field
-                  label={r.dateLabel}
-                  name="date"
-                  type="date"
-                  min={todayISO()}
-                  required
-                  error={fieldErrors.date && r.errors[fieldErrors.date]}
-                />
-                <Field
-                  label={r.peopleLabel}
-                  name="people"
-                  type="number"
-                  min="1"
-                  max={String(MAX_PEOPLE)}
-                  value={people}
-                  onChange={(e) => setPeople(e.target.value)}
-                  required
-                  error={fieldErrors.people && r.errors[fieldErrors.people]}
-                />
-              </div>
-
-              {isActivity && (
-                <Select
-                  label={r.timeLabel}
-                  name="time"
-                  value={selectedTime}
-                  onChange={(e) => { setSelectedTime(e.target.value); clearFieldError('time'); }}
-                  options={[{ value: '', label: r.timePlaceholder || 'Select a time' }, ...timeSlots.map((slot) => ({ value: slot, label: slot }))]}
-                  error={fieldErrors.time && r.errors[fieldErrors.time]}
-                />
-              )}
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field
-                  label={r.nameLabel}
-                  name="name"
-                  placeholder={r.namePlaceholder}
-                  required
-                  error={fieldErrors.name && r.errors[fieldErrors.name]}
-                />
-                <Field
-                  label={r.emailLabel}
-                  name="email"
-                  type="email"
-                  placeholder={r.emailPlaceholder}
-                  required
-                  error={fieldErrors.email && r.errors[fieldErrors.email]}
-                />
-              </div>
-
-              <Field
-                label={r.messageLabel}
-                name="message"
-                as="textarea"
-                rows={3}
-                placeholder={r.messagePlaceholder}
-              />
-
-              <div className="rounded-2xl border border-white/15 bg-white/5 p-4">
-                <span className="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
-                  {r.priceSummaryLabel || 'Price summary'}
-                </span>
-                {hasPrice ? (
-                  <dl className="mt-3 flex flex-col gap-2">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <dt className="text-sm text-white/70">{r.pricePerPerson || 'Price per person'}</dt>
-                      <dd dir="ltr" className="font-display text-lg font-medium">
-                        {formatMad(unitPrice)}
-                      </dd>
-                    </div>
-                    <div className="flex items-baseline justify-between gap-3 border-t border-white/10 pt-2">
-                      <dt className="text-sm text-white/70">
-                        {safePeople === 1
-                          ? r.totalForOne || 'Total for 1 person'
-                          : (r.totalForPeople || 'Total for {count} people').replace('{count}', String(safePeople))}
-                      </dt>
-                      <dd dir="ltr" className="font-display text-xl font-semibold text-sun">
-                        {formatMad(totalPrice)}
-                      </dd>
-                    </div>
-                  </dl>
-                ) : (
-                  <p className="mt-2 text-sm leading-relaxed text-white/70">
-                    {r.priceOnRequest || 'Price on request — we\'ll contact you to arrange payment'}
-                  </p>
-                )}
-              </div>
-
-              <PaymentMethodChoice
-                value={effectivePaymentMethod}
-                onChange={setPaymentMethod}
-                cardDisabled={!hasPrice}
-                labels={{
-                  legend: r.paymentMethodLabel || 'Payment method',
-                  card: r.methodCard || 'Pay online by card',
-                  cardHint: r.methodCardHint || 'Secure card payment via YouCan Pay',
-                  cardDisabledNote:
-                    r.onlineUnavailableNote ||
-                    'Online card payment isn\'t available for this option — pay on arrival',
-                  arrival: r.methodArrival || 'Pay on arrival (cash)',
-                  arrivalHint: r.methodArrivalHint || 'Reserve now, pay in cash when you arrive',
-                }}
-              />
-
-              <button
-                type="submit"
-                disabled={status === 'sending'}
-                className="mt-2 rounded-full bg-sun px-7 py-3.5 text-sm font-semibold uppercase tracking-wide text-ocean-deep transition-colors hover:bg-coral disabled:opacity-60"
-              >
-                {status === 'sending' ? r.submitting : r.submit}
-              </button>
-
-              {submitError && (
-                <div role="alert" className="flex flex-col items-center gap-3">
-                  <p className="text-center text-sm text-coral">
-                    {serverMessage || r.errors[submitError] || r.errors.http}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => { setSubmitError(null); setServerMessage(null); }}
-                    className="rounded-full border border-white/20 bg-white/10 px-5 py-2 text-xs font-medium uppercase tracking-wide text-white backdrop-blur transition-colors hover:bg-white/20"
-                  >
-                    {r.retry || 'Try again'}
-                  </button>
-                </div>
-              )}
-            </motion.form>
-          ) : status === 'payment' || status === 'confirming' || status === 'retrying' ? (
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 200, damping: 26 }}
-              className="rounded-3xl border border-white/15 bg-black/30 p-8 backdrop-blur-md"
-            >
-              {paymentData ? (
-                <PaymentForm
-                  tokenId={paymentData.tokenId}
-                  publicKey={paymentData.publicKey}
-                  sandbox={paymentData.sandbox}
-                  amountMad={paymentData.amountMad}
-                  currency={paymentData.currency}
-                  email={booking?.email}
-                  bookingId={booking?.id}
-                  onPaid={handlePaid}
-                  onCancel={handlePayOnArrival}
-                />
-              ) : (
-                <div className="flex items-center justify-center gap-3 py-8 text-sm text-white/70">
-                  <Loader2 className="size-5 animate-spin text-sun" />
-                  {status === 'retrying'
-                    ? r.paymentPreparing || 'Preparing secure payment…'
-                    : r.paymentConfirming || 'Confirming your payment…'}
-                </div>
-              )}
-            </motion.div>
-          ) : status === 'failed' ? (
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 200, damping: 26 }}
-              className="rounded-3xl border border-white/15 bg-black/30 p-8 text-center backdrop-blur-md"
-            >
-              <div className="mx-auto grid size-12 place-items-center rounded-full bg-coral/20 text-coral">
-                <AlertCircle className="h-5 w-5" />
-              </div>
-              <p className="mt-4 font-display text-2xl font-medium">{doneTitle}</p>
-              <p className="mt-2 text-sm text-white/70">
-                {paymentFailure ||
-                  r.paymentFailedBody ||
-                  'Your card was not charged. You can try again or choose to pay on arrival.'}
-              </p>
-              <div className="mt-6 flex flex-col items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleRetryPayment}
-                  className="inline-flex items-center gap-2 rounded-full bg-sun px-7 py-3 text-sm font-semibold uppercase tracking-wide text-ocean-deep transition-colors hover:bg-coral"
-                >
-                  <CreditCard className="size-4" />
-                  {r.paymentRetryButton || 'Try payment again'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handlePayOnArrival}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-6 py-2.5 text-xs font-medium uppercase tracking-wide text-white backdrop-blur transition-colors hover:bg-white/20"
-                >
-                  <Banknote className="size-4" />
-                  {r.payOnArrivalInstead || 'Pay on arrival instead'}
-                </button>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 200, damping: 26 }}
-              className="rounded-3xl border border-white/15 bg-black/30 p-8 text-center backdrop-blur-md"
-            >
-              <div className="mx-auto grid size-12 place-items-center rounded-full bg-sun text-ocean-deep">
-                <Check className="h-5 w-5" />
-              </div>
-              <p className="mt-4 font-display text-2xl font-medium">{doneTitle}</p>
-              <p className="mt-2 text-sm text-white/70">{doneBody}</p>
+            <header className="relative flex items-center justify-between gap-3">
               <Link
                 to="/"
-                className="mt-6 inline-flex rounded-full bg-sun px-7 py-3 text-sm font-semibold uppercase tracking-wide text-ocean-deep transition-colors hover:bg-coral"
+                className="flex items-center gap-2 rounded-full border border-foam/20 bg-foam/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-foam backdrop-blur transition-colors hover:bg-foam/20"
               >
-                {r.doneButton}
+                <ArrowLeft className="size-4 rtl:-scale-x-100" />
+                {r.back}
               </Link>
-            </motion.div>
-          )}
+              <div className="flex items-center gap-3">
+                <LanguageSwitcher />
+                <div className="hidden sm:block">
+                  <Logo />
+                </div>
+              </div>
+            </header>
+
+            <div className="relative mt-16 max-w-md lg:mt-0">
+              <Eyebrow tone="light">{r.asideEyebrow}</Eyebrow>
+              <StackedLines
+                as="h1"
+                lines={asideHeading}
+                className="mt-4 font-display text-5xl font-medium leading-[0.95] tracking-tight text-foam sm:text-6xl"
+              />
+              <p className="mt-5 max-w-sm text-sm leading-relaxed text-foam/70">{r.asideBody}</p>
+              <ul className="mt-8 grid gap-3">
+                {r.asidePoints.map((point) => (
+                  <li key={point} className="flex items-start gap-3 text-sm text-foam/85">
+                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-sun/20 text-sun">
+                      <Check className="size-3" />
+                    </span>
+                    {point}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="relative mt-12 flex items-end justify-between gap-4 border-t border-foam/15 pt-5">
+              <p className="font-display text-2xl italic text-sun/90">{r.asideTitle}</p>
+              <p className="text-end text-[0.6rem] font-semibold uppercase leading-relaxed tracking-[0.2em] text-foam/50">
+                30°25′N
+                <br />
+                9°36′W
+              </p>
+            </div>
+          </aside>
+
+          <main className="bg-sand px-4 py-8 sm:px-8 sm:py-12 lg:px-12">
+            <div className="mx-auto w-full max-w-2xl">
+              <div className="mb-6 flex items-center justify-between gap-4">
+                <Eyebrow>{r.eyebrow}</Eyebrow>
+                <span className="text-[0.6rem] font-semibold uppercase tracking-[0.18em] text-ink-soft">
+                  Ziggiz · Taghazout
+                </span>
+              </div>
+
+              {status === 'idle' || status === 'sending' ? (
+                <motion.form
+                  onSubmit={handleSubmit}
+                  onChange={(e) => clearFieldError(e.target.name)}
+                  noValidate
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 200, damping: 26, delay: 0.15 }}
+                  className="flex flex-col gap-4 rounded-[1.5rem] border border-hairline bg-foam p-5 shadow-[0_24px_70px_-48px_rgba(11,59,58,0.55)] sm:p-8"
+                >
+                  <div className="grid gap-4">
+                    <Select
+                      label={r.serviceLabel}
+                      name="service"
+                      value={selection}
+                      onChange={(e) => pickService(Number(e.target.value))}
+                      options={services.map((entry, i) => ({ value: i, label: `${entry.service} — ${entry.option}` }))}
+                    />
+                    {selectedEntry?.note && (
+                      <p className="-mt-2 text-xs leading-relaxed text-ink-soft">{selectedEntry.note}</p>
+                    )}
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field
+                      label={r.dateLabel}
+                      name="date"
+                      type="date"
+                      min={todayISO()}
+                      required
+                      error={fieldErrors.date && r.errors[fieldErrors.date]}
+                    />
+                    <Field
+                      label={r.peopleLabel}
+                      name="people"
+                      type="number"
+                      min="1"
+                      max={String(MAX_PEOPLE)}
+                      value={people}
+                      onChange={(e) => setPeople(e.target.value)}
+                      required
+                      error={fieldErrors.people && r.errors[fieldErrors.people]}
+                    />
+                  </div>
+
+                  {isActivity && (
+                    <Select
+                      label={r.timeLabel}
+                      name="time"
+                      value={selectedTime}
+                      onChange={(e) => { setSelectedTime(e.target.value); clearFieldError('time'); }}
+                      options={[{ value: '', label: r.timePlaceholder || 'Select a time' }, ...timeSlots.map((slot) => ({ value: slot, label: slot }))]}
+                      error={fieldErrors.time && r.errors[fieldErrors.time]}
+                    />
+                  )}
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field
+                      label={r.nameLabel}
+                      name="name"
+                      placeholder={r.namePlaceholder}
+                      required
+                      error={fieldErrors.name && r.errors[fieldErrors.name]}
+                    />
+                    <Field
+                      label={r.emailLabel}
+                      name="email"
+                      type="email"
+                      placeholder={r.emailPlaceholder}
+                      required
+                      error={fieldErrors.email && r.errors[fieldErrors.email]}
+                    />
+                  </div>
+
+                  <Field
+                    label={r.messageLabel}
+                    name="message"
+                    as="textarea"
+                    rows={3}
+                    placeholder={r.messagePlaceholder}
+                  />
+
+                  <div className="rounded-2xl border border-hairline bg-sand-deep/45 p-4">
+                    <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">
+                      {r.priceSummaryLabel || 'Price summary'}
+                    </span>
+                    {hasPrice ? (
+                      <dl className="mt-3 flex flex-col gap-2">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <dt className="text-sm text-ink-soft">{r.pricePerPerson || 'Price per person'}</dt>
+                          <dd dir="ltr" className="font-display text-lg font-medium text-ink">
+                            {formatMad(unitPrice)}
+                          </dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-3 border-t border-hairline pt-2">
+                          <dt className="text-sm text-ink-soft">
+                            {safePeople === 1
+                              ? r.totalForOne || 'Total for 1 person'
+                              : (r.totalForPeople || 'Total for {count} people').replace('{count}', String(safePeople))}
+                          </dt>
+                          <dd dir="ltr" className="font-display text-xl font-semibold text-ocean">
+                            {formatMad(totalPrice)}
+                          </dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+                        {r.priceOnRequest || 'Price on request — we\'ll contact you to arrange payment'}
+                      </p>
+                    )}
+                  </div>
+
+                  <PaymentMethodChoice
+                    value={effectivePaymentMethod}
+                    onChange={setPaymentMethod}
+                    cardDisabled={!hasPrice || !cardAvailable}
+                    labels={{
+                      legend: r.paymentMethodLabel || 'Payment method',
+                      card: r.methodCard || 'Pay online by card',
+                      cardHint: r.methodCardHint || 'Secure card payment via YouCan Pay',
+                      cardDisabledNote:
+                        r.onlineUnavailableNote ||
+                        'Online card payment isn\'t available for this option — pay on arrival',
+                      arrival: r.methodArrival || 'Pay on arrival (cash)',
+                      arrivalHint: r.methodArrivalHint || 'Reserve now, pay in cash when you arrive',
+                    }}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={status === 'sending'}
+                    className="mt-2 rounded-full bg-ocean-deep px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean disabled:opacity-60"
+                  >
+                    {status === 'sending' ? r.submitting : r.submit}
+                  </button>
+
+                  {submitError && (
+                    <div role="alert" className="flex flex-col items-center gap-3">
+                      <p className="text-center text-sm text-coral">
+                        {serverMessage || r.errors[submitError] || r.errors.http}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => { setSubmitError(null); setServerMessage(null); }}
+                        className="rounded-full border border-hairline bg-sand-deep px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean"
+                      >
+                        {r.retry || 'Try again'}
+                      </button>
+                    </div>
+                  )}
+                </motion.form>
+              ) : status === 'payment' || status === 'confirming' || status === 'retrying' ? (
+                <motion.div
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 200, damping: 26 }}
+                  className="rounded-[1.5rem] border border-hairline bg-foam p-5 shadow-[0_24px_70px_-48px_rgba(11,59,58,0.55)] sm:p-8"
+                >
+                  {paymentData ? (
+                    <PaymentForm
+                      tokenId={paymentData.tokenId}
+                      publicKey={paymentData.publicKey}
+                      sandbox={paymentData.sandbox}
+                      amountMad={paymentData.amountMad}
+                      currency={paymentData.currency}
+                      email={booking?.email}
+                      bookingId={booking?.id}
+                      onPaid={() => confirmPayment(booking)}
+                      onCancel={handlePayOnArrival}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center gap-3 py-8 text-sm text-ink-soft">
+                      <Loader2 className="size-5 animate-spin text-ocean" />
+                      {status === 'retrying'
+                        ? r.paymentPreparing || 'Preparing secure payment…'
+                        : r.paymentConfirming || 'Confirming your payment…'}
+                    </div>
+                  )}
+                </motion.div>
+              ) : status === 'failed' ? (
+                <motion.div
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 200, damping: 26 }}
+                  className="rounded-[1.5rem] border border-hairline bg-foam p-8 text-center shadow-[0_24px_70px_-48px_rgba(11,59,58,0.55)]"
+                >
+                  <div className="mx-auto grid size-12 place-items-center rounded-full bg-coral/10 text-coral">
+                    <AlertCircle className="h-5 w-5" />
+                  </div>
+                  <p className="mt-4 font-display text-2xl font-medium text-ink">{doneTitle}</p>
+                  <p className="mt-2 text-sm text-ink-soft">
+                    {paymentFailure ||
+                      r.paymentFailedBody ||
+                      'Your card was not charged. You can try again or choose to pay on arrival.'}
+                  </p>
+                  <div className="mt-6 flex flex-col items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleRetryPayment}
+                      className="inline-flex items-center gap-2 rounded-full bg-ocean-deep px-7 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean"
+                    >
+                      <CreditCard className="size-4" />
+                      {r.paymentRetryButton || 'Try payment again'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePayOnArrival}
+                      className="inline-flex items-center gap-2 rounded-full border border-hairline bg-sand-deep px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean"
+                    >
+                      <Banknote className="size-4" />
+                      {r.payOnArrivalInstead || 'Pay on arrival instead'}
+                    </button>
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ type: 'spring', stiffness: 200, damping: 26 }}
+                  className="rounded-[1.5rem] border border-hairline bg-foam p-8 text-center shadow-[0_24px_70px_-48px_rgba(11,59,58,0.55)]"
+                >
+                  <div className="mx-auto grid size-12 place-items-center rounded-full bg-ocean text-foam">
+                    <Check className="h-5 w-5" />
+                  </div>
+                  <p className="mt-4 font-display text-2xl font-medium text-ink">{doneTitle}</p>
+                  <p className="mt-2 text-sm text-ink-soft">{doneBody}</p>
+                  <Link
+                    to="/"
+                    className="mt-6 inline-flex rounded-full bg-ocean-deep px-7 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean"
+                  >
+                    {r.doneButton}
+                  </Link>
+                </motion.div>
+              )}
+            </div>
+          </main>
         </div>
       </div>
     </div>
@@ -595,7 +653,7 @@ export default function Reservation() {
 }
 
 const inputClasses =
-  'mt-2 w-full rounded-xl border border-white/15 bg-sand-deep px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-white/40 focus:border-ocean-light [color-scheme:dark]';
+  'mt-2 w-full rounded-xl border border-hairline bg-sand-deep/45 px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-soft/60 focus:border-ocean focus:bg-foam [color-scheme:light]';
 
 function PaymentMethodChoice({ value, onChange, labels, cardDisabled = false }) {
   const options = [
@@ -611,7 +669,7 @@ function PaymentMethodChoice({ value, onChange, labels, cardDisabled = false }) 
 
   return (
     <fieldset>
-      <legend className="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
+      <legend className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">
         {labels.legend}
       </legend>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -620,12 +678,12 @@ function PaymentMethodChoice({ value, onChange, labels, cardDisabled = false }) 
           return (
             <label
               key={id}
-              className={`flex items-start gap-3 rounded-xl border p-4 text-start transition-colors focus-within:ring-2 focus-within:ring-sun/60 ${
+              className={`flex items-start gap-3 rounded-xl border p-4 text-start transition-colors focus-within:ring-2 focus-within:ring-ocean/30 ${
                 disabled
-                  ? 'cursor-not-allowed border-white/10 bg-sand-deep/50 opacity-50'
+                  ? 'cursor-not-allowed border-hairline bg-sand-deep/60 opacity-60'
                   : active
-                    ? 'cursor-pointer border-sun bg-white/10'
-                    : 'cursor-pointer border-white/15 bg-sand-deep hover:border-white/30'
+                    ? 'cursor-pointer border-ocean bg-ocean/5'
+                    : 'cursor-pointer border-hairline bg-foam hover:border-ocean/40'
               }`}
             >
               <input
@@ -639,16 +697,16 @@ function PaymentMethodChoice({ value, onChange, labels, cardDisabled = false }) 
               />
               <span
                 className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-full ${
-                  active ? 'bg-sun text-ocean-deep' : 'bg-white/10 text-white/70'
+                  active ? 'bg-ocean text-foam' : 'bg-sand-deep text-ink-soft'
                 }`}
               >
                 <Icon className="size-4" />
               </span>
               <span className="min-w-0">
-                <span className={`block text-sm font-semibold ${active ? 'text-white' : 'text-white/80'}`}>
+                <span className={`block text-sm font-semibold ${active ? 'text-ink' : 'text-ink-soft'}`}>
                   {label}
                 </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-white/55">{hint}</span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-ink-soft">{hint}</span>
               </span>
             </label>
           );
@@ -662,7 +720,7 @@ function Field({ label, name, type = 'text', placeholder, as = 'input', rows, mi
   const Comp = as;
   return (
     <label className="block">
-      <span className="text-xs font-medium uppercase tracking-[0.18em] text-white/70">{label}</span>
+      <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">{label}</span>
       <Comp
         name={name}
         type={as === 'input' ? type : undefined}
@@ -689,7 +747,7 @@ function Field({ label, name, type = 'text', placeholder, as = 'input', rows, mi
 function Select({ label, name, value, onChange, options, error }) {
   return (
     <label className="block">
-      <span className="text-xs font-medium uppercase tracking-[0.18em] text-white/70">{label}</span>
+      <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">{label}</span>
       <select name={name} value={value} onChange={onChange} className={`${inputClasses} ${error ? 'border-coral' : ''}`}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>

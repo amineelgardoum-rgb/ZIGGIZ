@@ -1,4 +1,7 @@
-export const API_BASE = 'http://localhost:8080';
+const viteBase = import.meta.env ? import.meta.env.VITE_API_BASE : undefined;
+const nodeBase = typeof process !== 'undefined' ? process.env?.VITE_API_BASE : undefined;
+
+export const API_BASE = String(viteBase ?? nodeBase ?? '').replace(/\/$/, '');
 const REQUEST_TIMEOUT_MS = 10000;
 
 export class ApiError extends Error {
@@ -34,11 +37,6 @@ async function request(url, options = {}) {
 }
 
 export async function submitReservation(data) {
-  if (!API_BASE) {
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    return { ok: true, simulated: true };
-  }
-
   const payload = {
     service: data.service,
     option: data.option,
@@ -48,6 +46,7 @@ export async function submitReservation(data) {
     name: data.name,
     email: data.email,
     message: data.message || '',
+    paymentMethod: data.paymentMethod || 'CASH',
   };
 
   return request(`${API_BASE}/api/bookings`, {
@@ -55,6 +54,10 @@ export async function submitReservation(data) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+}
+
+export function getPaymentAvailability() {
+  return request(`${API_BASE}/api/payments/availability`);
 }
 
 export async function initiatePayment(bookingId, email) {
@@ -72,21 +75,14 @@ export async function getPaymentStatus(bookingId, email) {
 }
 
 export async function fetchServices() {
-  if (!API_BASE) return null;
   return request(`${API_BASE}/api/services`);
 }
 
 export async function fetchReviews() {
-  if (!API_BASE) return null;
   return request(`${API_BASE}/api/reviews`);
 }
 
 export async function submitReview(data) {
-  if (!API_BASE) {
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    return { ok: true, simulated: true };
-  }
-
   const payload = {
     name: data.name,
     email: data.email,

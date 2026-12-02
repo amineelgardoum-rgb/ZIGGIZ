@@ -13,7 +13,7 @@ on:
 
 jobs:
   terraform:
-    name: Terraform (plan / apply)
+    name: Terraform (fmt, validate, plan)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -27,15 +27,57 @@ jobs:
         with:
           terraform_version: '1.9.8'
 
+      - name: Azure login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_SERVICE_CONNECTION }}
+
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive
+
       - name: Terraform Init
         run: terraform init -backend=false
 
       - name: Terraform Validate
         run: terraform validate
 
-      - name: Terraform Plan
-        run: terraform plan -input=false -var-file=terraform.tfvars.example
+      # On main use real secrets; on PRs fall back to placeholders so the plan
+      # still validates the configuration without touching production.
+      - name: Write terraform.tfvars
+        env:
+          SQL_ADMIN_PASSWORD: ${{ secrets.TF_SQL_ADMIN_PASSWORD }}
+          JWT_SECRET: ${{ secrets.TF_JWT_SECRET }}
+          ADMIN_PASSWORD: ${{ secrets.TF_ADMIN_PASSWORD }}
+          YOUCANPAY_PRIVATE_KEY: ${{ secrets.YOUCANPAY_PRIVATE_KEY }}
+          YOUCANPAY_PUBLIC_KEY: ${{ secrets.YOUCANPAY_PUBLIC_KEY }}
+          ACR_NAME: ${{ secrets.ACR_NAME }}
+          SQL_SERVER_NAME: ${{ secrets.SQL_SERVER_NAME }}
+          KEY_VAULT_NAME: ${{ secrets.KEY_VAULT_NAME }}
+        run: |
+          cat > terraform.tfvars <<EOF
+          project_name           = "ziggiz"
+          resource_group_name    = "ziggiz-prod-rg"
+          location               = "Germany West Central"
+          acr_name               = "${ACR_NAME:-ziggizacrci}"
+          container_app_name     = "ziggiz-app"
+          container_app_env_name = "ziggiz-env"
+          sql_server_name        = "${SQL_SERVER_NAME:-ziggiz-sql-ci}"
+          database_name          = "ziggizdb"
+          sql_admin_login        = "ziggizadmin"
+          sql_admin_password     = "${SQL_ADMIN_PASSWORD:-REPLACE_WITH_STRONG_PASSWORD}"
+          key_vault_name         = "${KEY_VAULT_NAME:-ziggiz-kv-ci}"
+          jwt_secret             = "${JWT_SECRET:-REPLACE_WITH_32_PLUS_RANDOM_CHARACTERS}"
+          admin_password         = "${ADMIN_PASSWORD:-REPLACE_WITH_STRONG_ADMIN_PASSWORD}"
+          youcanpay_enabled      = "false"
+          youcanpay_private_key  = "${YOUCANPAY_PRIVATE_KEY:-disabled}"
+          youcanpay_public_key   = "${YOUCANPAY_PUBLIC_KEY:-disabled}"
+          youcanpay_sandbox      = "false"
+          EOF
 
-      - name: Terraform Apply
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: terraform apply -auto-approve -input=false -var-file=terraform.tfvars.example
+      - name: Terraform Plan
+        run: terraform plan -input=false -lock-timeout=5m
+
+      # Apply is intentionally manual: this repo uses local Terraform state
+      # (infra/terraform.tfstate, gitignored). Applying from CI without a
+      # remote backend would start with empty state and try to recreate live
+      # resources. Configure an azurerm backend first, then add an apply job.

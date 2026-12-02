@@ -1,0 +1,17 @@
+{
+  "name": "Ziggiz — Surf stays, lessons & day trips",
+  "short_name": "Ziggiz",
+  "description": "Surf stays, lessons and Atlantic day trips in Taghazout, Morocco.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3E9D7",
+  "theme_color": "#0B3B3A",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

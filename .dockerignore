@@ -1,0 +1,16 @@
+.git
+.github
+.agents
+**/node_modules
+**/dist
+backend/target
+infra/.terraform
+infra/*.tfstate
+infra/*.tfstate.*
+infra/*.tfplan
+infra/*.tfvars
+infra/*.tfvars.json
+.metals
+.vscode
+.vite
+docs

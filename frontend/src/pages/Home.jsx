@@ -17,7 +17,7 @@ export default function Home() {
     <>
       <Loader />
 
-      <main className="flex w-full flex-col gap-0 overflow-x-clip">
+      <main className="flex w-full flex-col gap-3 overflow-x-clip px-2 pb-2 sm:px-3 sm:pb-3">
         <TopBar />
 
         <Hero onOpenMenu={() => setMenuOpen(true)} />

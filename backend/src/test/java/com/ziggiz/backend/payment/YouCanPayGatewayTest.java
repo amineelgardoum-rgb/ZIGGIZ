@@ -70,6 +70,14 @@ class YouCanPayGatewayTest {
     }
 
     @Test
+    @DisplayName("the explicit kill switch disables payments even with a key")
+    void isConfigured_whenDisabled_returnsFalse() {
+        properties.setEnabled(false);
+
+        assertFalse(gateway.isConfigured());
+    }
+
+    @Test
     @DisplayName("exposes the public key and sandbox flag from configuration")
     void exposesPublicConfiguration() {
         assertTrue(gateway.isConfigured());

@@ -1,5 +1,11 @@
+variable "project_name" {
+  description = "Short project name used for derived resource names."
+  type        = string
+  default     = "ziggiz"
+}
+
 variable "resource_group_name" {
-  description = "Azure resource group that holds the backend resources."
+  description = "Azure resource group that holds all resources."
   type        = string
   default     = "ziggiz-prod-rg"
 }
@@ -7,19 +13,24 @@ variable "resource_group_name" {
 variable "location" {
   description = "Azure region for all resources."
   type        = string
-  default     = "West Europe"
+  default     = "Germany West Central"
 }
 
 variable "acr_name" {
-  description = "Azure Container Registry name (must be globally unique)."
+  description = "Azure Container Registry name (globally unique, alphanumeric)."
   type        = string
-  default     = "ziggizregistry"
 }
 
 variable "container_app_name" {
-  description = "Azure Container App name."
+  description = "Azure Container App name (also the public hostname prefix)."
   type        = string
-  default     = "ziggiz-backend"
+  default     = "ziggiz-app"
+}
+
+variable "image_tag" {
+  description = "Immutable image tag deployed initially; CI rolls new SHA tags."
+  type        = string
+  default     = "latest"
 }
 
 variable "container_app_env_name" {
@@ -28,14 +39,25 @@ variable "container_app_env_name" {
   default     = "ziggiz-env"
 }
 
+variable "min_replicas" {
+  description = "Minimum replicas. 1 avoids cold starts; 0 saves cost."
+  type        = number
+  default     = 1
+}
+
+variable "max_replicas" {
+  description = "Maximum replicas for the HTTP scale rule."
+  type        = number
+  default     = 3
+}
+
 variable "sql_server_name" {
-  description = "Azure SQL Server name."
+  description = "Azure SQL Server name (globally unique)."
   type        = string
-  default     = "ziggiz-sql-server"
 }
 
 variable "database_name" {
-  description = "Azure SQL Database name."
+  description = "Azure SQL database name."
   type        = string
   default     = "ziggizdb"
 }
@@ -47,43 +69,56 @@ variable "sql_admin_login" {
 }
 
 variable "sql_admin_password" {
-  description = "Administrator password for the Azure SQL server (use Key Vault / a secure value)."
+  description = "Administrator password for the Azure SQL server."
   type        = string
   sensitive   = true
 }
 
+variable "key_vault_name" {
+  description = "Azure Key Vault name (globally unique, 3-24 characters)."
+  type        = string
+}
+
+variable "jwt_secret" {
+  description = "HS256 signing secret for admin JWTs (32+ random characters)."
+  type        = string
+  sensitive   = true
+}
+
+variable "admin_password" {
+  description = "Initial admin password seeded into the database."
+  type        = string
+  sensitive   = true
+}
+
+variable "youcanpay_enabled" {
+  description = "Set to true only when real YouCan Pay keys are configured."
+  type        = string
+  default     = "false"
+}
+
 variable "youcanpay_private_key" {
-  type      = string
-  sensitive = true
-  default   = "REPLACE_WITH_YOUCANPAY_PRIVATE_KEY"
+  description = "YouCan Pay private key. Placeholder is ignored while disabled."
+  type        = string
+  sensitive   = true
+  default     = "disabled"
 }
 
 variable "youcanpay_public_key" {
-  type      = string
-  sensitive = true
-  default   = "REPLACE_WITH_YOUCANPAY_PUBLIC_KEY"
-}
-
-variable "youcanpay_success_url" {
-  type      = string
-  sensitive = true
-  default   = "https://YOUR_FRONTEND_URL/reservation?payment=success"
-}
-
-variable "youcanpay_error_url" {
-  type      = string
-  sensitive = true
-  default   = "https://YOUR_FRONTEND_URL/reservation?payment=error"
+  description = "YouCan Pay public key. Placeholder is ignored while disabled."
+  type        = string
+  sensitive   = true
+  default     = "disabled"
 }
 
 variable "youcanpay_sandbox" {
-  type      = string
-  sensitive = true
-  default   = "false"
+  description = "true for YouCan Pay sandbox keys."
+  type        = string
+  default     = "false"
 }
 
 variable "tags" {
-  description = "Tags applied to resources."
+  description = "Tags applied to all resources."
   type        = map(string)
   default = {
     project = "ziggiz"

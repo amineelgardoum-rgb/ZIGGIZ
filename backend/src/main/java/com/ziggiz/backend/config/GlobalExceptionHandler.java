@@ -32,8 +32,10 @@ public class GlobalExceptionHandler {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("ok", false, "error", "Admin access required"));
         }
-        return ResponseEntity.badRequest()
-                .body(Map.of("ok", false, "error", message != null ? message : "An error occurred"));
+        if (ex instanceof IllegalArgumentException || ex instanceof java.time.format.DateTimeParseException) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Invalid request".equals(message) || message == null ? "Invalid request" : message));
+        }
+        return ResponseEntity.internalServerError().body(Map.of("ok", false, "error", "Unable to complete the request"));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

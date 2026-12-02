@@ -49,8 +49,8 @@ export default function SignIn() {
   };
 
   return (
-    <div className="min-h-svh bg-sand">
-      <div className="relative isolate min-h-svh overflow-hidden rounded-[2rem] bg-ocean-deep text-white">
+    <div className="min-h-svh bg-sand p-2 sm:p-3">
+      <div className="relative isolate min-h-[calc(100svh-1rem)] overflow-hidden rounded-[2rem] bg-ocean-deep text-foam">
         <div className="absolute inset-0 -z-10">
           <img
             src="/images/background/taghazout.jpg"
@@ -59,13 +59,13 @@ export default function SignIn() {
             loading="lazy"
             decoding="async"
           />
-          <div className="absolute inset-0 bg-ocean-deep/80" />
+          <div className="absolute inset-0 bg-gradient-to-b from-ocean-deep/85 via-ocean-deep/55 to-ocean-deep/90" />
         </div>
 
-        <header className="flex items-center justify-between px-6 pt-6 sm:px-10 sm:pt-8">
+        <header className="relative flex items-center justify-between px-6 pt-6 sm:px-10 sm:pt-8">
           <Link
             to="/"
-            className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2.5 text-xs font-medium uppercase tracking-wide backdrop-blur transition-colors hover:bg-white/20"
+            className="flex items-center gap-2 rounded-full border border-foam/20 bg-foam/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-foam backdrop-blur transition-colors hover:bg-foam/20"
           >
             <ArrowLeft className="size-4 rtl:-scale-x-100" />
             {r.back}
@@ -78,15 +78,22 @@ export default function SignIn() {
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-md px-6 pb-16 pt-10 sm:pt-14">
-          <div className="text-center">
-            <span className="inline-flex rounded-full border border-white/15 bg-black/30 px-4 py-2 backdrop-blur-md">
-              <Eyebrow tone="light">Admin</Eyebrow>
-            </span>
+        <div className="mx-auto grid w-full max-w-6xl gap-10 px-6 pb-16 pt-12 sm:px-10 sm:pt-20 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-16">
+          <div className="max-w-md">
+            <Eyebrow tone="light">Admin</Eyebrow>
             <StackedLines
-              lines={['Sign in']}
-              className="mt-4 font-display text-4xl font-medium leading-[0.95] tracking-tight sm:text-5xl"
+              as="h1"
+              lines={['Crew', 'access']}
+              className="mt-4 font-display text-5xl font-medium leading-[0.95] tracking-tight text-foam sm:text-7xl"
             />
+            <p className="mt-6 text-sm leading-relaxed text-foam/70">
+              Manage bookings, payments and guest reviews from one calm place. This area is for the Ziggiz crew.
+            </p>
+            <div className="mt-8 flex items-center gap-3 border-t border-foam/15 pt-5 text-[0.6rem] font-semibold uppercase tracking-[0.2em] text-foam/50">
+              <span>30°25′N</span>
+              <span className="size-1 rounded-full bg-sun" />
+              <span>Taghazout · Morocco</span>
+            </div>
           </div>
 
           <motion.form
@@ -94,29 +101,34 @@ export default function SignIn() {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 200, damping: 26, delay: 0.15 }}
-            className="mt-8 flex flex-col gap-4 rounded-3xl border border-white/15 bg-black/30 p-6 backdrop-blur-md sm:p-8"
+            className="flex flex-col gap-4 rounded-[1.5rem] border border-hairline bg-foam p-6 text-ink shadow-[0_30px_90px_-45px_rgba(11,59,58,0.8)] sm:p-8"
           >
+            <div>
+              <p className="font-display text-3xl font-medium tracking-tight text-ink">Welcome back</p>
+              <p className="mt-1 text-sm text-ink-soft">Sign in to the reservation desk.</p>
+            </div>
+
             <label className="block">
-              <span className="text-xs font-medium uppercase tracking-[0.18em] text-white/70">Email</span>
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">Email</span>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@ziggiz.com"
                 required
-                className="mt-2 w-full rounded-xl border border-white/15 bg-sand-deep px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-white/40 focus:border-ocean-light [color-scheme:dark]"
+                className="mt-2 w-full rounded-xl border border-hairline bg-sand-deep/45 px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-soft/60 focus:border-ocean focus:bg-foam [color-scheme:light]"
               />
             </label>
 
             <label className="block">
-              <span className="text-xs font-medium uppercase tracking-[0.18em] text-white/70">Password</span>
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">Password</span>
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                className="mt-2 w-full rounded-xl border border-white/15 bg-sand-deep px-4 py-3 text-sm text-white outline-none transition-colors placeholder:text-white/40 focus:border-ocean-light [color-scheme:dark]"
+                className="mt-2 w-full rounded-xl border border-hairline bg-sand-deep/45 px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-soft/60 focus:border-ocean focus:bg-foam [color-scheme:light]"
               />
             </label>
 
@@ -129,7 +141,7 @@ export default function SignIn() {
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 flex items-center justify-center gap-2 rounded-full bg-sun px-7 py-3.5 text-sm font-semibold uppercase tracking-wide text-ocean-deep transition-colors hover:bg-coral disabled:opacity-60"
+              className="mt-2 flex items-center justify-center gap-2 rounded-full bg-ocean-deep px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean disabled:opacity-60"
             >
               <LogIn className="h-4 w-4" />
               {loading ? 'Signing in...' : 'Sign in'}

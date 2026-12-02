@@ -247,29 +247,29 @@ export default function PaymentForm({
     <div className="flex flex-col gap-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <span className="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">
             {r.paymentAmountDue || 'Amount due'}
           </span>
-          <p dir="ltr" className="mt-1 font-display text-3xl font-medium tracking-tight text-white">
+          <p dir="ltr" className="mt-1 font-display text-3xl font-medium tracking-tight text-ink">
             {formatAmount(amountMad, currency)}
           </p>
         </div>
-        <div className="grid size-11 shrink-0 place-items-center rounded-full border border-white/15 bg-white/10 text-sun">
+        <div className="grid size-11 shrink-0 place-items-center rounded-full border border-hairline bg-sand-deep text-ocean">
           <CreditCard className="size-5" />
         </div>
       </div>
 
-      <p className="text-sm leading-relaxed text-white/70">
+      <p className="text-sm leading-relaxed text-ink-soft">
         {r.paymentInstruction || 'Please enter your card details to complete the booking.'}
       </p>
 
       {succeeded ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/15 bg-white/5 p-6 text-center">
-          <Loader2 className="size-6 animate-spin text-sun" />
-          <p className="font-display text-xl font-medium">
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-hairline bg-sand-deep/40 p-6 text-center">
+          <Loader2 className="size-6 animate-spin text-ocean" />
+          <p className="font-display text-xl font-medium text-ink">
             {r.paymentConfirming || 'Confirming your payment…'}
           </p>
-          <p className="text-sm text-white/70">
+          <p className="text-sm text-ink-soft">
             {r.paymentConfirmingHint ||
               'Payment received. We are confirming your booking — this can take a few seconds.'}
           </p>
@@ -282,13 +282,13 @@ export default function PaymentForm({
               className="flex flex-col items-center gap-3 rounded-2xl border border-coral/40 bg-coral/10 p-5 text-center"
             >
               <AlertCircle className="size-5 text-coral" />
-              <p className="text-sm text-white/80">
+              <p className="text-sm text-ink-soft">
                 {r.paymentLoadError || 'Could not load the secure payment form.'}
               </p>
               <button
                 type="button"
                 onClick={handleRetrySdk}
-                className="rounded-full border border-white/20 bg-white/10 px-5 py-2 text-xs font-medium uppercase tracking-wide text-white backdrop-blur transition-colors hover:bg-white/20"
+                className="rounded-full border border-hairline bg-sand-deep px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean"
               >
                 {r.paymentRetry || 'Try again'}
               </button>
@@ -299,24 +299,24 @@ export default function PaymentForm({
               className="flex flex-col items-center gap-3 rounded-2xl border border-coral/40 bg-coral/10 p-5 text-center"
             >
               <AlertCircle className="size-5 text-coral" />
-              <p className="text-sm text-white/80">{mountErrorMessage}</p>
+              <p className="text-sm text-ink-soft">{mountErrorMessage}</p>
               <button
                 type="button"
                 onClick={onCancel}
-                className="rounded-full border border-white/20 bg-white/10 px-5 py-2 text-xs font-medium uppercase tracking-wide text-white backdrop-blur transition-colors hover:bg-white/20"
+                className="rounded-full border border-hairline bg-sand-deep px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean"
               >
                 {r.payOnArrivalInstead || 'Pay on arrival instead'}
               </button>
             </div>
           ) : (
             <>
-              <div className="relative min-h-[220px] overflow-hidden rounded-2xl bg-white p-3">
+              <div className="relative min-h-[220px] overflow-hidden rounded-2xl border border-hairline bg-white p-3">
                 {showForm && (
                   <div ref={containerRef} className="min-h-[200px]" />
                 )}
                 {!showForm && (
                   <div className="absolute inset-0 grid place-items-center">
-                    <Loader2 className="size-6 animate-spin text-ocean-deep/60" />
+                    <Loader2 className="size-6 animate-spin text-ocean/60" />
                   </div>
                 )}
               </div>
@@ -331,7 +331,7 @@ export default function PaymentForm({
                 type="button"
                 onClick={handlePay}
                 disabled={paying || mountStatus !== 'ready'}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-sun px-7 py-3.5 text-sm font-semibold uppercase tracking-wide text-ocean-deep transition-colors hover:bg-coral disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-ocean-deep px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {paying ? (
                   <>
@@ -346,8 +346,8 @@ export default function PaymentForm({
                 )}
               </button>
 
-              <p className="flex items-start gap-2 text-xs leading-relaxed text-white/60">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-sun" />
+              <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-soft">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ocean" />
                 <span>
                   {r.paymentSecureNote ||
                     'Your card is handled securely by YouCan Pay. Your booking is confirmed once payment clears.'}
@@ -363,7 +363,7 @@ export default function PaymentForm({
           type="button"
           onClick={onCancel}
           disabled={paying}
-          className="w-full rounded-full border border-white/20 bg-white/10 py-3 text-sm font-semibold uppercase tracking-wide text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+          className="w-full rounded-full border border-hairline bg-sand-deep py-3 text-sm font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean disabled:opacity-50"
         >
           {r.payOnArrivalInstead || 'Pay on arrival instead'}
         </button>

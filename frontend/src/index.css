@@ -1,25 +1,27 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Cairo:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Karla:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Cairo:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  /* Colors — black, blue & yellow palette (dark background) */
-  --color-sand:        #060B12;   /* blue-black background */
-  --color-sand-deep:   #0A121C;   /* slightly lighter blue-black surface */
-  --color-ink:          #F5F5F0;   /* off-white text (was near-black, flipped for contrast) */
-  --color-ink-soft:     #A8B0B8;   /* soft gray-blue for secondary text */
-  --color-ocean-deep:   #071B2E;   /* deep navy/black-blue */
-  --color-ocean:        #0F3D63;   /* strong blue */
-  --color-ocean-light:  #2E86C1;   /* brighter accent blue */
-  --color-coral:        #F2B705;   /* yellow accent */
-  --color-sun:          #FFD23F;   /* bright yellow */
-  --color-foam:         #FFFFFF;   /* white */
-  --color-clay:         #B5793F;   /* warm brown for hostels */
-  --color-ghost:        #101820;   /* dark card/surface tone */
-  --color-hairline:     #223040;   /* subtle blue-tinted border */
-  --color-on-brand:     #FFFFFF;
+  /* Atlantic field guide — limewash, deep teal, saffron, zellige blue. */
+  --color-sand:        #F3E9D7;   /* page / limewash */
+  --color-sand-deep:   #E8D8BF;   /* warm secondary surface */
+  --color-ink:         #12312F;   /* deep teal text */
+  --color-ink-soft:    #5B6B65;   /* muted olive-teal */
+  --color-ocean-deep:  #0B3B3A;   /* dark Atlantic teal */
+  --color-ocean:       #146B68;   /* primary teal */
+  --color-ocean-light: #4FA8A0;   /* sea-glass accent */
+  --color-coral:       #B85C3E;   /* clay / error */
+  --color-sun:         #E8AD45;   /* saffron */
+  --color-foam:        #FFFBF3;   /* warm white card */
+  --color-clay:        #A95D3F;   /* terracotta */
+  --color-ghost:       #EFE2CE;   /* light muted surface */
+  --color-hairline:    #D7C5AA;   /* warm border */
+  --color-cobalt:      #235B86;   /* zellige blue */
+  --color-palm:        #4D6B50;   /* palm green */
+  --color-on-brand:    #FFFBF3;
 
   --font-display: "Fraunces", "Georgia", serif;
-  --font-body: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-body: "Karla", system-ui, sans-serif;
 
   --radius-card: 1.5rem;
   --radius-card-lg: 2rem;
@@ -50,13 +52,19 @@ body {
   font-family: var(--font-body);
   min-height: 100vh;
   overflow-x: clip;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
 img { display: block; max-width: 100%; }
 button { cursor: pointer; font-family: inherit; }
+::selection {
+  background: var(--color-sun);
+  color: var(--color-ocean-deep);
+}
 :focus-visible {
-  outline: 2px solid var(--color-ocean-light);
-  outline-offset: 2px;
+  outline: 2px solid var(--color-cobalt);
+  outline-offset: 3px;
 }
 
 html.lenis, html.lenis body { height: auto; }
@@ -75,6 +83,31 @@ html.lenis, html.lenis body { height: auto; }
 .clip-line { overflow: hidden; padding-bottom: 0.14em; }
 .clip-word { overflow: hidden; padding-bottom: 0.12em; display: inline-block; }
 
+/* Warm paper card used for forms, quotes and rate sheets. */
+.postcard {
+  background: var(--color-foam);
+  border: 1px solid var(--color-hairline);
+  box-shadow: 0 24px 60px -34px rgba(11, 59, 58, 0.38);
+}
+
+/* Subtle zellige-inspired lattice for empty surfaces. */
+.pattern-zellige {
+  background-image:
+    radial-gradient(circle at 50% 50%, transparent 0 6px, rgba(20, 107, 104, 0.12) 7px, transparent 8px),
+    linear-gradient(45deg, transparent 46%, rgba(20, 107, 104, 0.06) 47%, rgba(20, 107, 104, 0.06) 53%, transparent 54%),
+    linear-gradient(-45deg, transparent 46%, rgba(20, 107, 104, 0.06) 47%, rgba(20, 107, 104, 0.06) 53%, transparent 54%);
+  background-size: 34px 34px, 34px 34px, 34px 34px;
+}
+
+.sun-underline {
+  background-image: linear-gradient(transparent 62%, rgba(232, 173, 69, 0.55) 62%, rgba(232, 173, 69, 0.55) 88%, transparent 88%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+
+.text-pretty { text-wrap: pretty; }
+.text-balance { text-wrap: balance; }
+
 @keyframes marquee {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
@@ -85,6 +118,39 @@ html.lenis, html.lenis body { height: auto; }
 }
 html[dir="rtl"] .marquee {
   animation-name: marquee-rtl;
+}
+
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-8px) rotate(1deg); }
+}
+.animate-float-soft { animation: float-soft 7s ease-in-out infinite; }
+
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.animate-spin-slow { animation: spin-slow 24s linear infinite; }
+
+@keyframes aurora-drift {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.14); }
+}
+.animate-aurora { animation: aurora-drift 26s ease-in-out infinite; }
+
+@keyframes sun-breathe {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.72; }
+}
+.animate-sun-breathe { animation: sun-breathe 8s ease-in-out infinite; }
+
+/* Film grain over the field guide. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: -50%;
+  z-index: 45;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
 }
 
 @media (prefers-reduced-motion: reduce) {

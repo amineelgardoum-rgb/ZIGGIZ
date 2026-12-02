@@ -9,15 +9,28 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/payments")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:5173")
 public class PaymentController {
 
     private final PaymentService paymentService;
+
+    private final com.ziggiz.backend.payment.PaymentGateway gateway;
+
+    @GetMapping("/availability")
+    public Map<String, Object> availability() {
+        boolean enabled = gateway.isConfigured()
+                && gateway.publicKey() != null
+                && !gateway.publicKey().isBlank();
+        return Map.of(
+                "enabled", enabled,
+                "methods", List.of("CARD", "CASH")
+        );
+    }
 
     /**
      * Step 1 of the YouCan Pay flow. The response contains tokenId/publicKey;

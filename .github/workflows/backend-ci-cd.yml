@@ -1,22 +1,65 @@
-name: Backend CI/CD
+name: CI/CD
 
 on:
   push:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'frontend/**'
+      - 'Dockerfile'
+      - '.dockerignore'
       - '.github/workflows/backend-ci-cd.yml'
   pull_request:
     paths:
       - 'backend/**'
+      - 'frontend/**'
+      - 'Dockerfile'
+      - '.dockerignore'
       - '.github/workflows/backend-ci-cd.yml'
 
 env:
   MAVEN_OPTS: '-Dmaven.repo.local=$GITHUB_WORKSPACE/.m2/repository'
 
 jobs:
-  build-and-test:
-    name: Build & Test (Java 21)
+  frontend:
+    name: Frontend (lint, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload frontend dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: ziggiz-frontend-dist
+          path: frontend/dist
+          retention-days: 5
+
+  backend:
+    name: Backend (test + packaged JAR)
+    needs: frontend
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,6 +67,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: ziggiz-frontend-dist
+          path: frontend/dist
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -44,7 +93,7 @@ jobs:
 
   deploy:
     name: Deploy to Azure Container Apps
-    needs: build-and-test
+    needs: backend
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -57,33 +106,28 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_SERVICE_CONNECTION }}
 
-      - name: ACR login
-        uses: azure/docker-login@v1
-        with:
-          registry-name: ${{ secrets.ACR_NAME }}
-
-      - name: Build and push backend image to ACR
+      # The Dockerfile builds the frontend and the backend from the repo root,
+      # so one image contains the SPA and the API. Terraform/Key Vault own the
+      # environment and secrets; CI only rolls the image. ACR Tasks is not
+      # available on every subscription (e.g. Azure for Students), so build
+      # locally on the runner and push. Immutable SHA tags avoid ACA's mutable
+      # tag caching.
+      - name: Build and push image to ACR
+        env:
+          IMAGE_TAG: ${{ github.sha }}
         run: |
-          az acr build \
-            --registry ${{ secrets.ACR_NAME }} \
-            --image ziggiz-backend:latest \
-            --resource-group ${{ secrets.RESOURCE_GROUP }} \
-            backend/
+          az acr login --name ${{ secrets.ACR_NAME }}
+          docker build \
+            --file backend/Dockerfile \
+            --tag ${{ secrets.ACR_NAME }}.azurecr.io/ziggiz-backend:$IMAGE_TAG \
+            .
+          docker push ${{ secrets.ACR_NAME }}.azurecr.io/ziggiz-backend:$IMAGE_TAG
 
-      - name: Deploy to Azure Container App
+      - name: Roll out the new image
+        env:
+          IMAGE_TAG: ${{ github.sha }}
         run: |
           az containerapp update \
             --name ${{ secrets.CONTAINER_APP_NAME }} \
             --resource-group ${{ secrets.RESOURCE_GROUP }} \
-            --image ${{ secrets.ACR_NAME }}.azurecr.io/ziggiz-backend:latest \
-            --env-vars \
-              SPRING_DATASOURCE_URL="${{ secrets.AZURE_SQL_SERVER_URL }}" \
-              SPRING_DATASOURCE_USERNAME="${{ secrets.AZURE_SQL_USERNAME }}" \
-              SPRING_DATASOURCE_PASSWORD="${{ secrets.AZURE_SQL_PASSWORD }}" \
-              SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT="org.hibernate.dialect.SQLServerDialect" \
-              SPRING_H2_CONSOLE_ENABLED="false" \
-              YOUCANPAY_PRIVATE_KEY="${{ secrets.YOUCANPAY_PRIVATE_KEY }}" \
-              YOUCANPAY_PUBLIC_KEY="${{ secrets.YOUCANPAY_PUBLIC_KEY }}" \
-              YOUCANPAY_SUCCESS_URL="${{ secrets.YOUCANPAY_SUCCESS_URL }}" \
-              YOUCANPAY_ERROR_URL="${{ secrets.YOUCANPAY_ERROR_URL }}" \
-              YOUCANPAY_SANDBOX="false"
+            --image ${{ secrets.ACR_NAME }}.azurecr.io/ziggiz-backend:$IMAGE_TAG

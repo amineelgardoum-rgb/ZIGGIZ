@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { motion, useTransform } from 'framer-motion';
 
 // Each slide can art-direct per breakpoint: `wide` for desktop, `narrow`
@@ -28,7 +27,7 @@ function SlideLayer({ progress, slide, index, count, eager }) {
           alt=""
           className="h-full w-full object-cover"
           fetchPriority={eager ? 'high' : 'auto'}
-          decoding={eager ? 'eager' : 'async'}
+          decoding={eager ? 'sync' : 'async'}
         />
       </picture>
     </motion.div>
@@ -37,17 +36,6 @@ function SlideLayer({ progress, slide, index, count, eager }) {
 
 export default function SurfScene({ progress }) {
   const scale = useTransform(progress, [0, 1], [1.02, 1.14]);
-
-  // preload every frame so scroll swaps never flash empty
-  useEffect(() => {
-    SLIDES.forEach((slide) => {
-      [slide.wide, slide.narrow].forEach((src) => {
-        if (!src) return;
-        const img = new Image();
-        img.src = src;
-      });
-    });
-  }, []);
 
   return (
     <div className="absolute inset-0 -z-10 overflow-hidden bg-ocean-deep">
@@ -68,7 +56,7 @@ export default function SurfScene({ progress }) {
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(to bottom, rgba(7,27,46,0.55), rgba(7,27,46,0.15) 45%, rgba(7,27,46,0.75))',
+            'radial-gradient(120% 85% at 85% 100%, rgba(232,173,69,0.24), transparent 58%), linear-gradient(to bottom, rgba(11,59,58,0.72), rgba(11,59,58,0.14) 44%, rgba(11,59,58,0.84))',
         }}
       />
     </div>

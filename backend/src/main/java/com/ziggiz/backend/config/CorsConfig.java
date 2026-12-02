@@ -8,6 +8,7 @@ import org.springframework.web.filter.CorsFilter;
 
 import java.util.List;
 
+@org.springframework.context.annotation.Profile("!prod")
 @Configuration
 public class CorsConfig {
 

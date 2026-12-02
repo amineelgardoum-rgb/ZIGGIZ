@@ -6,6 +6,16 @@
 
 A full-stack **surf-tourism platform** with a React frontend and Spring Boot backend — booking management, review system, YouCan Pay card payments, and an admin dashboard with JWT authentication.
 
+## Live Deployment
+
+**<https://ziggiz-app.whiteisland-efb0a2a8.germanywestcentral.azurecontainerapps.io>**
+
+One Azure Container App serves the React SPA and the same-origin `/api`; there
+is no separate public backend hostname. See
+[`AZURE_DEPLOYMENT.md`](AZURE_DEPLOYMENT.md) for the full guide and
+[`docs/DEPLOYMENT_AUDIT.md`](docs/DEPLOYMENT_AUDIT.md) for the change report and
+architecture diagram.
+
 ---
 
 ## Tech Stack
@@ -17,8 +27,8 @@ A full-stack **surf-tourism platform** with a React frontend and Spring Boot bac
 | **Motion**    | Framer Motion 13            | Scroll-linked transforms, reveals, loader     |
 | **Scrolling** | Lenis                       | Inertial smooth scrolling                     |
 | **Routing**   | React Router 7              | Client-side page routing                      |
-| **Backend**   | Spring Boot 4.1.1 + Java 17 | REST API, JPA, JWT auth                       |
-| **Database**  | H2 (in-memory)              | Fast dev database, auto-seeded on boot        |
+| **Backend**   | Spring Boot 4.1.3 + Java 17 | REST API, JPA, JWT auth                       |
+| **Database**  | H2 (dev) / Azure SQL (prod) | Fast local dev; serverless SQL in production  |
 | **ORM**       | Spring Data JPA + Hibernate | Entity management, lazy loading               |
 | **Auth**      | JWT (jjwt 0.12.6)           | Token-based admin authentication              |
 | **Payments**  | YouCan Pay API v2           | MAD card payments + signed webhooks           |
@@ -26,7 +36,26 @@ A full-stack **surf-tourism platform** with a React frontend and Spring Boot bac
 
 ---
 
-## Architecture Overview
+## Production Architecture
+
+```mermaid
+graph TB
+    Browser["Browser<br/>one HTTPS origin"] -->|"HTTPS"| App
+    subgraph Azure["Azure — ziggiz-prod-rg"]
+        App["Container App: ziggiz-app<br/>React SPA + Spring Boot /api"]
+        App -->|"JDBC / TLS"| SQL["Azure SQL serverless<br/>ziggizdb"]
+        App -->|"pull"| ACR["ACR: ziggizacr75c729"]
+        App -->|"logs"| LOG["Log Analytics"]
+        KV["Key Vault"] -.->|"secrets"| App
+    end
+```
+
+The SPA and API share the origin, so production uses a relative `/api` base and
+needs no CORS.
+
+---
+
+## Development Architecture
 
 ```mermaid
 graph TB
@@ -45,7 +74,7 @@ graph TB
         PaymentAPI["PaymentController"]
     end
 
-    subgraph Database["H2 Database"]
+    subgraph Database["Database (H2 dev / Azure SQL prod)"]
         Users[(Users)]
         Bookings[(Bookings)]
         Payments[(Payments)]
@@ -184,7 +213,7 @@ sequenceDiagram
     actor User
     participant FE as Frontend
     participant BE as Backend
-    participant DB as H2 Database
+    participant DB as Database
 
     User->>FE: Fill reservation form
     FE->>FE: Client-side validation
@@ -197,7 +226,7 @@ sequenceDiagram
         BE-->>FE: 201 Created { booking }
         FE-->>User: Show confirmation screen
     else Slot conflict
-        BE-->>FE: 409 { error: "Time slot already booked" }
+        BE-->>FE: 400 { error: "Time slot already booked" }
         FE-->>User: Show error with retry button
     end
 ```
@@ -212,7 +241,7 @@ sequenceDiagram
     participant FE as Frontend
     participant BE as Backend
     participant YCP as YouCan Pay
-    participant DB as H2 Database
+    participant DB as Database
 
     User->>FE: Open booking and click Pay
     FE->>BE: POST /api/payments/bookings/{id}/initiate { email }
@@ -239,7 +268,7 @@ sequenceDiagram
     actor User
     participant FE as Frontend
     participant BE as Backend
-    participant DB as H2 Database
+    participant DB as Database
 
     Note over User,DB: User submits review
     User->>FE: Fill review form
@@ -280,7 +309,7 @@ sequenceDiagram
     actor Admin
     participant FE as Frontend
     participant BE as Backend
-    participant DB as H2 Database
+    participant DB as Database
 
     Admin->>FE: Enter email + password
     FE->>BE: POST /api/auth/login
@@ -517,6 +546,23 @@ npm run dev
 
 Access at `http://localhost:8080/h2-console` (JDBC URL: `jdbc:h2:mem:ziggizdb`, user: `sa`)
 
+### Tests
+
+```bash
+# Backend: 111 tests (unit + HTTP contract + SQL/H2 integration)
+cd backend && ./mvnw -B -ntp test
+
+# Frontend: 9 Node tests (payload contracts, errors, date validation)
+cd frontend && npm test
+
+# Frontend lint + production build
+cd frontend && npm run lint && npm run build
+```
+
+The backend contract tests hit the real HTTP stack, database, and seeder. The
+frontend tests run the same `api.js` and `validate.js` used by the app under
+Node, so a field rename or status-code change fails before deployment.
+
 ---
 
 ## Project Structure
@@ -652,28 +698,33 @@ Tokens in `frontend/src/index.css`:
 
 ## Deploying
 
-### Frontend
+The production artifact is a single image built from the repository root:
 
 ```bash
-cd frontend && npm run build
-# Static dist/ folder — deploy to Vercel, Netlify, Cloudflare Pages, etc.
+docker build -f backend/Dockerfile -t <acr>.azurecr.io/ziggiz-backend:<tag> .
 ```
 
-### Backend
+The multi-stage Dockerfile builds the React app, packages `frontend/dist` into
+the Spring Boot JAR, and runs the JAR on Java 21 as a non-root user. Terraform
+provisions the Azure resources; CI pushes immutable tags and rolls the
+Container App. Full instructions:
 
-```bash
-cd backend && ./mvnw package
-# JAR file in target/ — deploy to any Java host
-```
+- [`AZURE_DEPLOYMENT.md`](AZURE_DEPLOYMENT.md) — architecture, Terraform,
+  first-time deployment, CI secrets, operations, troubleshooting.
+- [`docs/DEPLOYMENT_AUDIT.md`](docs/DEPLOYMENT_AUDIT.md) — detailed change
+  report, live verification results, and remaining risks.
 
 ---
 
 ## Notes
 
-- H2 is in-memory — data resets on restart. Switch to PostgreSQL/MySQL for production.
-- Passwords are stored in plain text. Add BCrypt hashing before going live.
-- The `DataSeeder` creates an admin user and sample services on each boot.
-- JWT secret is hardcoded in `application.properties`. Use environment variables in production.
+- H2 is in-memory in dev — data resets on restart. Production uses Azure SQL
+  serverless via `application-prod.properties`.
+- Admin passwords are BCrypt-hashed. The admin account is seeded from
+  `app.admin-password` (dev default `admin123`; production requires
+  `ADMIN_PASSWORD`).
+- JWT signing uses `JWT_SECRET` in production; the dev fallback is for local
+  work only.
 - Booking rows do not duplicate customer or service data: customer fields are derived from `User`, and the service is derived from the selected `ServiceOption`. Prices are intentionally snapshotted on the booking so later price changes do not alter existing charges.
 - Service and review list endpoints use JPA entity graphs to avoid N+1 queries.
 - YouCan Pay webhook registration is manual and needs a public HTTPS URL; the backend only implements the receiver.

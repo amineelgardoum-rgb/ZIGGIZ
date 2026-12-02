@@ -65,6 +65,16 @@ public class Booking {
     @Builder.Default
     private BookingStatus status = BookingStatus.PENDING;
 
+    /**
+     * CARD bookings are paid through YouCan Pay before arrival; CASH bookings
+     * are settled with the crew on arrival. Nullable for rows created before
+     * the column existed; the API reports those as CASH.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", length = 16)
+    @Builder.Default
+    private PaymentMethod paymentMethod = PaymentMethod.CASH;
+
     @Column(nullable = false)
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();

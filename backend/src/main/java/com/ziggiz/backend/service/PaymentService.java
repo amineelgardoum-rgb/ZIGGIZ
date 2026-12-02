@@ -6,6 +6,7 @@ import com.ziggiz.backend.dto.PaymentResponse;
 import com.ziggiz.backend.model.Booking;
 import com.ziggiz.backend.model.BookingStatus;
 import com.ziggiz.backend.model.Payment;
+import com.ziggiz.backend.model.PaymentMethod;
 import com.ziggiz.backend.model.PaymentStatus;
 import com.ziggiz.backend.model.ServiceOption;
 import com.ziggiz.backend.payment.PaymentException;
@@ -44,8 +45,10 @@ public class PaymentService {
     /**
      * Creates (or refreshes) a YouCan Pay token for a booking. The customer's
      * browser then renders the card form with yp.js using tokenId/publicKey.
+     *
+     * Intentionally not @Transactional: the provider HTTP call must not hold a
+     * database connection (a slow YouCan Pay response could exhaust the pool).
      */
-    @Transactional
     public PaymentInitiateResponse initiatePayment(Long bookingId, PaymentInitiateRequest request) {
         if (!paymentGateway.isConfigured()) {
             throw new PaymentException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -54,6 +57,11 @@ public class PaymentService {
 
         Booking booking = findBooking(bookingId);
         requireBookingOwner(booking, request.getEmail());
+
+        if (booking.getPaymentMethod() == PaymentMethod.CASH) {
+            throw new PaymentException(HttpStatus.BAD_REQUEST,
+                    "This booking is set to pay on arrival.");
+        }
 
         if (booking.getStatus() == BookingStatus.CANCELLED) {
             throw new PaymentException(HttpStatus.CONFLICT,
@@ -170,6 +178,7 @@ public class PaymentService {
         BigDecimal total = unitPrice.multiply(BigDecimal.valueOf(booking.getPeople()));
         booking.setUnitPriceMad(unitPrice);
         booking.setTotalPriceMad(total);
+        bookingRepository.save(booking);
         return total;
     }
 

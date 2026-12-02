@@ -36,32 +36,41 @@ public class BookingService {
         }
 
         if (surfService.isRequiresTime() && sessionTime == null) {
-            throw new RuntimeException("A session time is required for " + surfService.getName() + ".");
+            throw new IllegalArgumentException("A session time is required for " + surfService.getName() + ".");
         }
 
         List<String> allowedTimes = option.getTimes();
         LocalTime requestedTime = sessionTime;
         if (requestedTime != null && !allowedTimes.isEmpty()
                 && allowedTimes.stream().noneMatch(slot -> LocalTime.parse(slot).equals(requestedTime))) {
-            throw new RuntimeException("Departure time must be one of: " + String.join(", ", allowedTimes));
+            throw new IllegalArgumentException("Departure time must be one of: " + String.join(", ", allowedTimes));
         }
 
-        if (sessionTime != null && bookingRepository.existsByOptionServiceIdAndDateAndSessionTimeAndStatusNot(
-                surfService.getId(), request.getDate(), sessionTime, BookingStatus.CANCELLED)) {
-            throw new RuntimeException("This time slot is already booked. Please choose another time.");
+        if (sessionTime != null && bookingRepository.countBookedSlots(
+                option.getId(), request.getDate(), sessionTime, BookingStatus.CANCELLED.name()) > 0) {
+            throw new IllegalArgumentException("This time slot is already booked. Please choose another time.");
         }
 
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseGet(() -> userRepository.save(User.builder()
                         .fullName(request.getName())
                         .email(request.getEmail())
-                        .password("pending")
+                        .password("!")
                         .build()));
 
         BigDecimal unitPriceMad = option.getPriceMad();
         BigDecimal totalPriceMad = unitPriceMad != null
                 ? unitPriceMad.multiply(BigDecimal.valueOf(request.getPeople()))
                 : null;
+
+        PaymentMethod paymentMethod = request.getPaymentMethod() != null
+                ? request.getPaymentMethod()
+                : PaymentMethod.CASH;
+        if (paymentMethod == PaymentMethod.CARD
+                && (totalPriceMad == null || totalPriceMad.signum() <= 0)) {
+            throw new IllegalArgumentException(
+                    "Card payment requires a priced option. Choose pay on arrival instead.");
+        }
 
         Booking booking = Booking.builder()
                 .option(option)
@@ -73,6 +82,7 @@ public class BookingService {
                 .user(user)
                 .message(request.getMessage())
                 .status(BookingStatus.PENDING)
+                .paymentMethod(paymentMethod)
                 .build();
 
         Booking saved = bookingRepository.save(booking);
@@ -96,14 +106,14 @@ public class BookingService {
     @Transactional(readOnly = true)
     public BookingResponse getBookingById(Long id) {
         Booking booking = bookingRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Booking not found with id: " + id));
+                .orElseThrow(() -> new IllegalArgumentException("Booking not found with id: " + id));
         return toResponse(booking);
     }
 
     @Transactional
     public BookingResponse updateBookingStatus(Long id, BookingStatus status) {
         Booking booking = bookingRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Booking not found with id: " + id));
+                .orElseThrow(() -> new IllegalArgumentException("Booking not found with id: " + id));
         booking.setStatus(status);
         return toResponse(bookingRepository.save(booking));
     }
@@ -114,13 +124,13 @@ public class BookingService {
     }
 
     private SurfService findServiceByName(String name) {
-        return surfServiceRepository.findByName(name)
-                .orElseThrow(() -> new RuntimeException("Service not found: " + name));
+        return surfServiceRepository.findForBookingByName(name)
+                .orElseThrow(() -> new IllegalArgumentException("Service not found: " + name));
     }
 
     private ServiceOption findOptionByName(Long serviceId, String name) {
         return serviceOptionRepository.findByServiceIdAndName(serviceId, name)
-                .orElseThrow(() -> new RuntimeException("Option not found: " + name + " for service id: " + serviceId));
+                .orElseThrow(() -> new IllegalArgumentException("Option not found: " + name + " for service id: " + serviceId));
     }
 
     private BookingResponse toResponse(Booking booking) {
@@ -140,6 +150,9 @@ public class BookingService {
                 .customerEmail(user.getEmail())
                 .message(booking.getMessage())
                 .status(booking.getStatus().name())
+                .paymentMethod(booking.getPaymentMethod() != null
+                        ? booking.getPaymentMethod().name()
+                        : PaymentMethod.CASH.name())
                 .createdAt(booking.getCreatedAt())
                 .build();
     }

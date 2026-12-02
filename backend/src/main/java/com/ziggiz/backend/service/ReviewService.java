@@ -40,7 +40,7 @@ public class ReviewService {
                 .orElseGet(() -> userRepository.save(User.builder()
                         .fullName(request.getName())
                         .email(request.getEmail())
-                        .password("pending")
+                        .password("!")
                         .build()));
 
         Review review = Review.builder()
@@ -58,7 +58,7 @@ public class ReviewService {
     @Transactional
     public ReviewResponse approveReview(Long id) {
         Review review = reviewRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Review not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Review not found"));
         review.setDisplayed(true);
         return toResponse(reviewRepository.save(review));
     }
@@ -66,7 +66,7 @@ public class ReviewService {
     @Transactional
     public ReviewResponse rejectReview(Long id) {
         Review review = reviewRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Review not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Review not found"));
         review.setDisplayed(false);
         return toResponse(reviewRepository.save(review));
     }

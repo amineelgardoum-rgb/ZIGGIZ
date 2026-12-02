@@ -6,6 +6,7 @@ import com.ziggiz.backend.dto.PaymentResponse;
 import com.ziggiz.backend.model.Booking;
 import com.ziggiz.backend.model.BookingStatus;
 import com.ziggiz.backend.model.Payment;
+import com.ziggiz.backend.model.PaymentMethod;
 import com.ziggiz.backend.model.PaymentStatus;
 import com.ziggiz.backend.model.ServiceOption;
 import com.ziggiz.backend.model.SurfService;
@@ -95,6 +96,7 @@ class PaymentServiceTest {
                 .totalPriceMad(new BigDecimal("900.00"))
                 .user(user)
                 .status(BookingStatus.PENDING)
+                .paymentMethod(PaymentMethod.CARD)
                 .build();
     }
 
@@ -158,6 +160,20 @@ class PaymentServiceTest {
                 () -> paymentService.initiatePayment(42L, request("other@example.com")));
 
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
+        verify(paymentGateway, never()).tokenize(any(), any());
+    }
+
+    @Test
+    @DisplayName("initiate payment rejects a cash-on-arrival booking")
+    void initiatePayment_whenCashBooking_returnsBadRequest() {
+        booking.setPaymentMethod(PaymentMethod.CASH);
+        when(paymentGateway.isConfigured()).thenReturn(true);
+        when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
+
+        PaymentException exception = assertThrows(PaymentException.class,
+                () -> paymentService.initiatePayment(42L, request("john@example.com")));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
         verify(paymentGateway, never()).tokenize(any(), any());
     }
 

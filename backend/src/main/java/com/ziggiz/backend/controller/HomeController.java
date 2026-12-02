@@ -1,16 +1,19 @@
 package com.ziggiz.backend.controller;
 
-import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseBody;
 
-@RestController
-@RequestMapping("/")
+@Controller
 public class HomeController {
+    @GetMapping({"/reservation", "/signin", "/admin"})
+    public String page() {
+        return "forward:/index.html";
+    }
 
-    @GetMapping
-    public ResponseEntity<String> home() {
-        return ResponseEntity.ok("Ziggiz Backend API is running!");
+    @GetMapping("/api/health")
+    @ResponseBody
+    public String health() {
+        return "ok";
     }
 }

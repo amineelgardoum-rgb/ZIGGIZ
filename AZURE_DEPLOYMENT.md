@@ -1,145 +1,302 @@
-# Azure Deployment Guide for Ziggiz Surf Co.
+# Azure Deployment Guide — Ziggiz Surf Co.
 
-This guide outlines the "full working deployment" option for Azure, focusing on scalability, security, and cost-effectiveness.
+The production deployment is **one public HTTPS endpoint**: an Azure Container
+App serves the React SPA and the Spring Boot `/api` from the same origin. There
+is no separate public backend hostname, so the browser never needs CORS and the
+only exposed surface is the frontend.
 
-## 1. Architecture Overview
+## 1. Live deployment
 
-- **Frontend:** [Azure Static Web Apps](https://azure.microsoft.com/en-us/services/static-web-apps/)
-- **Backend:** [Azure Container Apps](https://azure.microsoft.com/en-us/services/container-apps/) (Spring Boot)
-- **Database:** [Azure SQL Database](https://azure.microsoft.com/en-us/services/azure-sql-database/) (Serverless tier)
-- **Container Registry:** [Azure Container Registry](https://azure.microsoft.com/en-us/services/container-registry/) (ACR)
+| Resource | Value |
+| --- | --- |
+| Public URL | <https://ziggiz-app.whiteisland-efb0a2a8.germanywestcentral.azurecontainerapps.io> |
+| Resource group | `ziggiz-prod-rg` |
+| Region | `Germany West Central` |
+| Container App | `ziggiz-app` (Express environment) |
+| Container Apps environment | `ziggiz-env` |
+| Azure Container Registry | `ziggizacr75c729.azurecr.io` (Basic, admin disabled) |
+| Azure SQL Server / database | `ziggiz-sql-75c729.database.windows.net` / `ziggizdb` |
+| Key Vault | `ziggiz-kv-75c729` |
+| Log Analytics | `ziggiz-logs` (30-day retention) |
+| Managed identity | `ziggiz-app-identity` (AcrPull) |
+| Running image | `ziggizacr75c729.azurecr.io/ziggiz-backend:v20261202-1` |
 
-## 2. Prerequisites
+The resource names above are specific to this subscription. A fresh deployment
+must pick globally unique ACR, SQL Server, and Key Vault names.
 
-- Azure CLI installed and logged in (`az login`)
-- Docker installed locally (optional, for manual builds)
-- A YouCan Pay account for production keys
+## 2. Architecture
 
-## 3. Deployment Steps
+```mermaid
+graph TB
+    subgraph Internet
+        Browser["Browser<br/>one HTTPS origin"]
+    end
 
-### Step A: Infrastructure Setup
+    subgraph Azure["Azure — resource group ziggiz-prod-rg"]
+        subgraph ACA["Azure Container Apps (Express)"]
+            App["Container App: ziggiz-app<br/>React SPA + Spring Boot /api<br/>0.5 CPU / 1 GiB<br/>min 1, max 3 replicas"]
+        end
 
-```bash
-# Set variables
-RESOURCE_GROUP="ziggiz-prod-rg"
-LOCATION="westeurope"
-ACR_NAME="ziggizregistry"
-DATABASE_NAME="ziggizdb"
-SERVER_NAME="ziggiz-sql-server"
+        ACR["Azure Container Registry<br/>ziggizacr75c729<br/>Basic, admin disabled"]
+        SQL["Azure SQL Server<br/>ziggiz-sql-75c729"]
+        DB[("ziggizdb<br/>Serverless GP_S_Gen5_1<br/>0.5 min vCore, auto-pause 60 min")]
+        KV["Key Vault<br/>ziggiz-kv-75c729<br/>RBAC"]
+        LOG["Log Analytics<br/>ziggiz-logs<br/>30-day retention"]
+        ID["User-assigned identity<br/>ziggiz-app-identity"]
+    end
 
-# Create Resource Group
-az group create --name $RESOURCE_GROUP --location $LOCATION
+    YCP["YouCan Pay API<br/>disabled until real keys are set"]
 
-# Create Container Registry
-az acr create --resource-group $RESOURCE_GROUP --name $ACR_NAME --sku Basic
-
-# Create SQL Server and Database
-az sql server create --name $SERVER_NAME --resource-group $RESOURCE_GROUP --location $LOCATION --admin-user "ziggizadmin" --admin-password "REPLACE_WITH_STRONG_PASSWORD"
-az sql db create --resource-group $RESOURCE_GROUP --server $SERVER_NAME --name $DATABASE_NAME --edition GeneralPurpose --family Gen5 --capacity 2 --compute-model Serverless
+    Browser -->|"HTTPS 443"| App
+    App -->|"same-origin /api/*"| App
+    App -->|"JDBC 1433 / TLS"| SQL
+    SQL --- DB
+    App -->|"pull image"| ACR
+    App -->|"container logs"| LOG
+    App -.->|"AcrPull"| ID
+    ID -.-> ACR
+    App -.->|"optional payment calls"| YCP
+    KV -.->|"canonical secrets<br/>(injected as ACA secrets)"| App
 ```
 
-### Step B: Build and Push Backend Image
+### Request path
+
+1. `GET /` → Container App → Spring Boot static `index.html` → React Router.
+2. `GET /assets/*` → Spring Boot static assets with `Cache-Control: max-age=31536000, immutable`.
+3. `GET /api/*` → Spring Boot controllers → Azure SQL.
+4. `/reservation`, `/signin`, `/admin` → SPA fallback (`HomeController`).
+
+Because the SPA and API share the origin, `frontend/src/lib/api.js` uses a
+relative `/api` base in production. No CORS configuration is needed.
+
+## 3. Why this shape
+
+- **One public surface:** the user asked to expose the frontend only. The
+  backend has no separate public URL; it is reachable only through the same
+  Container App ingress.
+- **No CORS:** same-origin requests remove preflight traffic and CORS bugs.
+- **One deployable artifact:** the multi-stage `backend/Dockerfile` builds the
+  React app, copies `frontend/dist` into the Spring Boot JAR's `static/`, and
+  ships a single image.
+- **Cost control:** serverless SQL auto-pauses after 60 idle minutes; ACA scales
+  from 1 to 3 replicas on 100 concurrent HTTP requests; Basic ACR is enough for
+  one image.
+- **Observability:** container logs and platform metrics flow to Log Analytics.
+
+## 4. Terraform layout
+
+| File | Contents |
+| --- | --- |
+| `infra/main.tf` | Resource group, Log Analytics, ACR, SQL server/firewall/serverless DB, Key Vault + secrets, identity + AcrPull, ACA environment and app, probes, scaling, outputs |
+| `infra/variables.tf` | Names, region, SQL credentials, JWT/admin secrets, YouCan Pay flags, image tag, replica bounds, tags |
+| `infra/outputs.tf` | `app_url`, `container_app_fqdn`, `acr_login_server`, `sql_server_fqdn`, `key_vault_name`, `resource_group_name` |
+| `infra/terraform.tfvars.example` | Copy to `terraform.tfvars` (gitignored) and fill secrets |
+| `infra/versions.tf` | Terraform `>= 1.5.7`, `azurerm ~> 4.0` |
+
+Production container settings:
+
+- External ingress, target port `8080`, HTTP only inside the app (TLS is
+  terminated by ACA; `allow_insecure_connections = false`).
+- `min_replicas = 1`, `max_replicas = 3`, HTTP scale rule at 100 concurrent
+  requests.
+- `startup_probe`, `readiness_probe`, `liveness_probe` on `/api/health`.
+- Secrets injected as encrypted Container App secrets. Key Vault stores the
+  canonical values. See the Express limitation below.
+
+## 5. First-time deployment
+
+### 5.1 Prerequisites
+
+- Azure CLI logged in (`az login`) with permission to create the resources.
+- Terraform `>= 1.5.7`.
+- Docker for the local image build (ACR Tasks is blocked on some student
+  subscriptions).
+
+### 5.2 Configure variables
 
 ```bash
-# Login to ACR
-az acr login --name $ACR_NAME
-
-# Build and push
-cd backend
-az acr build --registry $ACR_NAME --image ziggiz-backend:latest .
-```
-
-### Step C: Deploy Backend to Container Apps
-
-```bash
-# Create Container Apps Environment
-az containerapp env create --name ziggiz-env --resource-group $RESOURCE_GROUP --location $LOCATION
-
-# Deploy Backend
-# Note: You'll need the JDBC connection string from Azure Portal
-az containerapp create \
-  --name ziggiz-backend \
-  --resource-group $RESOURCE_GROUP \
-  --environment ziggiz-env \
-  --image "$ACR_NAME.azurecr.io/ziggiz-backend:latest" \
-  --target-port 8080 \
-  --ingress external \
-  --env-vars \
-    SPRING_DATASOURCE_URL="jdbc:sqlserver://$SERVER_NAME.database.windows.net:1433;database=$DATABASE_NAME" \
-    SPRING_DATASOURCE_USERNAME="ziggizadmin" \
-    SPRING_DATASOURCE_PASSWORD="YOUR_PASSWORD" \
-    YOUCANPAY_PRIVATE_KEY="YOUR_YCP_PRIVATE_KEY" \
-    YOUCANPAY_PUBLIC_KEY="YOUR_YCP_PUBLIC_KEY" \
-    YOUCANPAY_SUCCESS_URL="https://YOUR_FRONTEND_URL/reservation?payment=success" \
-    YOUCANPAY_ERROR_URL="https://YOUR_FRONTEND_URL/reservation?payment=error"
-```
-
-### Step D: Deploy Frontend to Static Web Apps
-
-1. Push your code to a GitHub repository.
-2. Go to [Azure Portal](https://portal.azure.com) > Create a resource > **Static Web App**.
-3. Select your GitHub repo and branch.
-4. Build details:
-   - Build Preset: `Vite`
-   - App location: `/frontend`
-   - Output location: `dist`
-5. Once deployed, get the URL and update `API_BASE` in `frontend/src/lib/api.js` or use an environment variable.
-
-## 4. Performance Optimizations & Bottlenecks
-
-1.  **N+1 Queries:** Already addressed in the Java code using `@EntityGraph` in `BookingRepository` and `PaymentRepository`.
-2.  **Cold Starts:** Azure Container Apps (Serverless) may have cold starts. Set `min-replicas` to 1 if near-instant response is required.
-3.  **Database Connection:** Ensure `spring.datasource.hikari.maximum-pool-size` is tuned (default 10 is usually enough for ACA).
-4.  **Static Assets:** For production, consider moving the `public/images` folder to **Azure Blob Storage** and using **Azure CDN** to reduce bandwidth costs and improve load times globally.
-5.  **Security:** Move secrets from environment variables to **Azure Key Vault** and use Managed Identity to access them from Container Apps.
-
----
-
-## 5. CI/CD Pipeline (GitHub Actions)
-
-Two workflows live in `.github/workflows/`:
-
-| Workflow                  | File                                      | Purpose                                                                 |
-| ------------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
-| Backend CI/CD             | `.github/workflows/backend-ci-cd.yml`     | Build + test (JDK 21 / Maven) on PRs and pushes touching `backend/**`; on push to `main` deploys the image to Azure Container Apps. |
-| Terraform                 | `.github/workflows/terraform.yml`       | `terraform fmt`/`validate`/`plan`; `apply` on push to `main`.           |
-
-Backend CI/CD jobs: `build-and-test` (checkout → setup-java 21 temurin with Maven cache → `./mvnw -B -ntp verify` → upload artifact) then `deploy` (needs build, only on `main` pushes) using `azure/login@v2` + `azure/docker-login@v1`, `az acr build` for `ziggiz-backend:latest`, then `az containerapp update` with the Azure SQL Server + YouCan Pay env vars.
-
-Backend CI/CD requires GitHub repository secrets: `AZURE_SERVICE_CONNECTION`, `ACR_NAME`, `RESOURCE_GROUP`, `CONTAINER_APP_NAME`, `AZURE_SQL_SERVER_URL`, `AZURE_SQL_USERNAME`, `AZURE_SQL_PASSWORD`, `YOUCANPAY_PRIVATE_KEY`, `YOUCANPAY_PUBLIC_KEY`, `YOUCANPAY_SUCCESS_URL`, `YOUCANPAY_ERROR_URL`.
-
-## 6. Infrastructure as Code (Terraform)
-
-Backend infrastructure lives in `infra/` (Terraform >= 1.5.7, `azurerm` provider ~> 4.0, validated with `terraform validate`):
-
-- `infra/main.tf` — resource group `ziggiz-prod-rg`, ACR `ziggizregistry` (Basic), SQL server + database (`ziggiz-sql-server` / `ziggizdb`, GeneralPurpose/Gen5, Serverless), Container Apps environment + app (revision `Single`, external ingress on port 8080, container CPU 1.0 / memory 2.0 GB, Azure SQL datasource + YouCan Pay env vars).
-- `infra/variables.tf` — input variables (resource group, location, ACR/app/SQL names, SQL admin password, YouCan Pay secrets).
-- `infra/outputs.tf` — container app FQDN, ACR login server, SQL server FQDN.
-- `infra/terraform.tfvars.example` — example tfvars.
-
-Typical commands (from `infra/`):
-
-```bash
-terraform init -backend=false
+cd infra
+cp terraform.tfvars.example terraform.tfvars
+chmod 600 terraform.tfvars
+# Fill unique acr_name, sql_server_name, key_vault_name and the secrets.
+terraform init
 terraform validate
-terraform plan -var-file=terraform.tfvars.example
-terraform apply -var-file=terraform.tfvars.example
 ```
 
-## 7. Deploying the backend to Azure (end-to-end)
+The `location` in the example is `Germany West Central` because this
+subscription's "Allowed resource deployment regions" policy blocks
+`West Europe`. If your subscription has a different policy, choose an allowed
+region from:
 
-1. Provision infra: `terraform apply` (or the Terraform workflow).
-2. Build & push image: `az acr build --registry <acr> --image ziggiz-backend:latest backend/`.
-3. Deploy: `az containerapp update --name ziggiz-backend --resource-group ziggiz-prod-rg --image <acr>.azurecr.io/ziggiz-backend:latest --env-vars SPRING_DATASOURCE_URL="jdbc:sqlserver://<server>.database.windows.net:1433;database=ziggizdb" ...`.
-4. Backend runtime notes: `SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT=org.hibernate.dialect.SQLServerDialect`, `SPRING_H2_CONSOLE_ENABLED=false`, YouCan Pay keys via env, success/error URLs pointing at the frontend.
+```bash
+az policy assignment show --name sys.regionrestriction \
+  --query "parameters.listOfAllowedLocations.value" -o json
+```
 
-## 8. Bottlenecks / performance — current status
+### 5.3 Provision the foundation
 
-1. **N+1 queries:** addressed via `@EntityGraph` on booking/payment reads + `default_batch_fetch_size=25`.
-2. **SQL verbosity:** `spring.jpa.show-sql` was `true` in the base config and has been set to `false` for production hygiene.
-3. **Database:** local dev uses in-memory H2; production target is Azure SQL (`jdbc:sqlserver://…`), GeneralPurpose serverless.
-4. **Cold starts:** Container Apps (Consumption) may cold start — set min replicas / use a provisioned environment for near-instant responses.
-5. **Security:** move secrets to Azure Key Vault + managed identity for production hardening.
+```bash
+terraform apply
+```
 
----
+The Container App is created before the image exists, so its first revision can
+report unhealthy until step 5.4. This is expected.
 
+### 5.4 Build and push the image
+
+The Dockerfile is at `backend/Dockerfile` and uses the **repository root** as
+build context so it can build both `frontend/` and `backend/`.
+
+```bash
+ACR=ziggizacr75c729
+TAG=v20261202-1
+az acr login --name "$ACR"
+docker build -f backend/Dockerfile \
+  -t "$ACR.azurecr.io/ziggiz-backend:$TAG" .
+docker push "$ACR.azurecr.io/ziggiz-backend:$TAG"
+```
+
+> Use an **immutable tag**. ACA caches mutable tags such as `latest`; a new
+> push to `latest` may not be pulled by a new revision. CI uses the commit SHA.
+
+### 5.5 Roll out the image
+
+```bash
+az containerapp update \
+  --name ziggiz-app \
+  --resource-group ziggiz-prod-rg \
+  --image "$ACR.azurecr.io/ziggiz-backend:$TAG"
+```
+
+Terraform ignores `template[0].container[0].image`, so later `terraform apply`
+runs do not revert a newer CI image.
+
+### 5.6 Verify
+
+```bash
+APP=https://ziggiz-app.whiteisland-efb0a2a8.germanywestcentral.azurecontainerapps.io
+
+curl -sS "$APP/api/health"                 # ok
+curl -sS -o /dev/null -w '%{http_code}\n' "$APP/"
+curl -sS "$APP/api/services" | head -c 200
+curl -sS -o /dev/null -w '%{http_code}\n' "$APP/reservation"
+curl -sS -o /dev/null -w '%{http_code}\n' "$APP/admin"
+
+az containerapp revision list \
+  --name ziggiz-app --resource-group ziggiz-prod-rg \
+  --query "[].{name:name,active:properties.active,health:properties.healthState,image:properties.template.containers[0].image}" \
+  -o table
+```
+
+## 6. CI/CD
+
+### `.github/workflows/backend-ci-cd.yml`
+
+1. **Frontend:** `npm ci` → `npm run lint` → `npm test` → `npm run build`;
+   uploads `frontend/dist`.
+2. **Backend:** downloads the dist artifact → `./mvnw -B -ntp verify` (the JAR
+   packages the SPA) → uploads the JAR.
+3. **Deploy (push to `main`):** `azure/login` → `az acr login` →
+   `docker build`/`docker push` with the commit SHA → `az containerapp update`
+   with that SHA tag.
+
+Required repository secrets:
+
+| Secret | Purpose |
+| --- | --- |
+| `AZURE_SERVICE_CONNECTION` | Azure login for the deploy job |
+| `ACR_NAME` | Registry name |
+| `RESOURCE_GROUP` | `ziggiz-prod-rg` |
+| `CONTAINER_APP_NAME` | `ziggiz-app` |
+
+### `.github/workflows/terraform.yml`
+
+Runs `terraform fmt -check`, `init -backend=false`, `validate`, and `plan` with
+CI placeholder values. **Apply is manual** because this repository uses local
+Terraform state. To enable CI apply, configure an `azurerm` remote backend
+(storage account + container) and add the state credentials, then restore an
+apply job.
+
+Terraform secrets for the plan/apply template (only needed if you add apply):
+
+`TF_SQL_ADMIN_PASSWORD`, `TF_JWT_SECRET`, `TF_ADMIN_PASSWORD`,
+`YOUCANPAY_PRIVATE_KEY`, `YOUCANPAY_PUBLIC_KEY`, `ACR_NAME`,
+`SQL_SERVER_NAME`, `KEY_VAULT_NAME`.
+
+## 7. Runtime configuration
+
+Production profile: `SPRING_PROFILES_ACTIVE=prod`.
+
+| Variable | Source |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | Terraform (`jdbc:sqlserver://…;encrypt=true`) |
+| `SPRING_DATASOURCE_USERNAME` | Terraform |
+| `SPRING_DATASOURCE_PASSWORD` | Container App secret `sql-admin-password` |
+| `JWT_SECRET` | Container App secret `jwt-secret` |
+| `ADMIN_PASSWORD` | Container App secret `admin-password` |
+| `YOUCANPAY_ENABLED` | `false` until real keys are configured |
+| `YOUCANPAY_PRIVATE_KEY` / `YOUCANPAY_PUBLIC_KEY` | Container App secrets |
+| `YOUCANPAY_SUCCESS_URL` / `YOUCANPAY_ERROR_URL` | Container App secrets (derived from the app URL) |
+| `YOUCANPAY_SANDBOX` | `false` for live keys |
+
+`application-prod.properties` fails fast if the datasource, JWT, admin, or
+YouCan Pay URL values are missing; it never silently falls back to H2.
+
+## 8. Express-environment limitations
+
+This subscription creates **Express** Container Apps environments
+(`environmentMode: Express`). The provider does not expose a mode switch. The
+deployment was adapted accordingly:
+
+| Limitation | Adaptation |
+| --- | --- |
+| Key Vault secret references are rejected (`ExpressKeyVaultSecretsNotSupported`) | Secrets are stored in Key Vault and injected as encrypted ACA secrets from Terraform variables. |
+| Revision suffixes are rejected | CI uses immutable image tags to force a new revision. |
+| Default `Consumption` workload profile is not configurable | Terraform ignores the provider-reported workload profile. |
+| Azure does not round-trip probe transport, traffic weight, or cooldown defaults | Terraform `ignore_changes` keeps plans clean. |
+| Mutable image tags can be cached | CI deploys immutable commit-SHA tags. |
+
+If you later move to a standard Container Apps environment, switch the
+`secret` blocks back to `key_vault_secret_id` + `identity`, re-add the
+`Key Vault Secrets User` role assignment, and remove the ACA secret values.
+
+## 9. Operations and cost
+
+- **Logs:** `az containerapp logs show -n ziggiz-app -g ziggiz-prod-rg --tail 200`.
+- **SQL pause:** serverless DB auto-pauses after 60 idle minutes. The health
+  probe intentionally does not query SQL, otherwise it would wake the database
+  every few seconds and defeat auto-pause.
+- **Scale:** 1 replica avoids cold starts; raise `max_replicas` or lower
+  `concurrent_requests` if traffic grows.
+- **Cost:** ACA consumption (0.5 vCPU / 1 GiB), Basic ACR, serverless SQL with
+  0.5 min vCore, and 30-day Log Analytics retention. The Key Vault and Log
+  Analytics costs are negligible at this scale.
+- **Static assets:** served from the JAR with long-lived immutable caching for
+  `/assets/**`; images use a 30-day cache. For very high traffic, move images
+  to Blob Storage + CDN.
+
+## 10. Troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| `RequestDisallowedByAzure` on create | Subscription region policy. Use an allowed region (see 5.2). |
+| `TasksOperationsNotAllowed` from `az acr build` | ACR Tasks is blocked on the subscription. Build locally with Docker and push. |
+| `ExpressKeyVaultSecretsNotSupported` | Express environment. Use ACA secrets as in this repo. |
+| New image not running | Mutable tag cache. Push an immutable tag and update the app. |
+| `The data types time and datetime are incompatible` | Hibernate binds `LocalTime` as datetime. The slot query uses a native `CAST(:sessionTime AS time)`. |
+| Admin login 401 | Check the `admin-password` ACA secret matches the seeded password; the seeder updates the admin hash on boot when it differs. |
+| App unhealthy after `terraform apply` | The image does not exist yet. Complete 5.4/5.5. |
+
+## 11. Security hardening roadmap
+
+1. Configure an encrypted remote Terraform backend; never commit state or
+   `terraform.tfvars`.
+2. Move to a standard ACA environment and use Key Vault references + managed
+   identity instead of injected ACA secret values.
+3. Restrict SQL networking (private endpoint or VNet integration) instead of
+   the `AllowAzureServices` firewall rule.
+4. Replace `spring.jpa.hibernate.ddl-auto=update` with Flyway migrations.
+5. Rotate the SQL, JWT, and admin secrets; keep only hashes/Key Vault values.
+6. Enable YouCan Pay only after real keys and webhook signature verification are
+   configured.
+7. Add a custom domain + managed certificate and optional Front Door/WAF.

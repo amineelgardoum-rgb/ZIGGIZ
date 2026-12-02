@@ -23,6 +23,14 @@ const en = {
     exploreTrips: 'Explore trips',
     titleLines: ['Paddle Out,', 'Wake Up Salty'],
     scroll: 'Scroll',
+    eyebrow: 'Taghazout · Agadir · Atlantic Morocco',
+    conditionsLabel: 'Today on the coast',
+    conditions: [
+      { label: 'Water', value: '22°C' },
+      { label: 'Swell', value: '1.2 m' },
+      { label: 'Wind', value: 'Offshore' },
+      { label: 'Tide', value: 'Mid' },
+    ],
   },
   ticker: {
     spots: ['Taghazout', 'Anchor Point', 'Panorama', 'Agadir'],
@@ -246,6 +254,7 @@ const en = {
   stats: {
     eyebrow: 'By the numbers',
     titleLines: ['A crew that', 'knows the tide'],
+    caption: 'Taghazout · Atlantic coast',
     items: [
       { value: '3+', label: 'Local guides on call' },
       { value: '4+', label: 'Signature breaks' },
@@ -325,6 +334,10 @@ const en = {
     back: 'Back to home',
     eyebrow: 'Reservation',
     titleLines: ['Book your', 'adventure'],
+    asideEyebrow: 'Your Atlantic escape',
+    asideTitle: 'Less admin, more salt.',
+    asideBody: 'Pick a trip, choose a date, and we will handle the rest. Card payments are secured by YouCan Pay; cash on arrival is always welcome.',
+    asidePoints: ['Local guides, small groups', 'Door-to-door transport included', 'Pay online or in cash on arrival'],
     serviceLabel: 'Service',
     optionLabel: 'Option',
     dateLabel: 'Date',
@@ -367,6 +380,8 @@ const en = {
     paymentMountUnavailable:
       'Secure payment is unavailable right now. You can pay on arrival instead.',
     payOnArrivalInstead: 'Pay on arrival instead',
+    paymentUnverifiedTitle: 'Payment status unverified',
+    paymentUnverifiedBody: 'We could not verify this payment. Please contact the team before paying again.',
     paymentSuccessTitle: 'Payment Successful!',
     paymentSuccessBody: 'Your booking has been confirmed. We look forward to seeing you!',
     paymentPaidTitle: 'Payment confirmed',
@@ -418,6 +433,14 @@ const fr = {
     exploreTrips: 'Explorer les voyages',
     titleLines: ['À l’eau,', 'Réveil salé'],
     scroll: 'Défiler',
+    eyebrow: 'Taghazout · Agadir · Côte atlantique',
+    conditionsLabel: 'Aujourd’hui sur la côte',
+    conditions: [
+      { label: 'Eau', value: '22°C' },
+      { label: 'Houle', value: '1,2 m' },
+      { label: 'Vent', value: 'Offshore' },
+      { label: 'Marée', value: 'Mi-marée' },
+    ],
   },
   ticker: {
     spots: ['Taghazout', 'Anchor Point', 'Panorama', 'Agadir'],
@@ -641,6 +664,7 @@ const fr = {
   stats: {
     eyebrow: 'En chiffres',
     titleLines: ['Une équipe qui', 'connaît la marée'],
+    caption: 'Taghazout · côte atlantique',
     items: [
       { value: '3+', label: 'Guides locaux disponibles' },
       { value: '4+', label: 'Spots signature' },
@@ -720,6 +744,10 @@ const fr = {
     back: 'Retour à l\'accueil',
     eyebrow: 'Réservation',
     titleLines: ['Réservez votre', 'aventure'],
+    asideEyebrow: 'Votre évasion atlantique',
+    asideTitle: 'Moins d’administratif, plus de sel.',
+    asideBody: 'Choisissez une sortie et une date, on s’occupe du reste. Les paiements par carte sont sécurisés par YouCan Pay ; l’espèce à l’arrivée est toujours bienvenue.',
+    asidePoints: ['Guides locaux, petits groupes', 'Transport porte-à-porte inclus', 'Paiement en ligne ou en espèces à l’arrivée'],
     serviceLabel: 'Service',
     optionLabel: 'Option',
     dateLabel: 'Date',
@@ -763,6 +791,8 @@ const fr = {
     paymentMountUnavailable:
       'Le paiement sécurisé est indisponible pour le moment. Vous pouvez payer sur place.',
     payOnArrivalInstead: 'Payer sur place à la place',
+    paymentUnverifiedTitle: 'Paiement à vérifier',
+    paymentUnverifiedBody: 'Nous ne pouvons pas confirmer ce paiement. Contactez notre équipe avant de payer à nouveau.',
     paymentSuccessTitle: 'Paiement réussi\u00a0!',
     paymentSuccessBody: 'Votre réservation a été confirmée. Au plaisir de vous accueillir\u00a0!',
     paymentPaidTitle: 'Paiement confirmé',
@@ -815,6 +845,14 @@ const ar = {
     exploreTrips: 'استكشف الرحلات',
     titleLines: ['انطلق إلى الموج', 'استيقظ على ملوحة البحر'],
     scroll: 'مرّر',
+    eyebrow: 'تغازوت · أكادير · ساحل الأطلسي',
+    conditionsLabel: 'اليوم على الساحل',
+    conditions: [
+      { label: 'الماء', value: '22°م' },
+      { label: 'الموج', value: '1.2 م' },
+      { label: 'الريح', value: 'بري' },
+      { label: 'المد', value: 'متوسط' },
+    ],
   },
   ticker: {
     spots: ['تغازوت', 'أنكور بوينت', 'بانوراما', 'أكادير'],
@@ -1038,6 +1076,7 @@ const ar = {
   stats: {
     eyebrow: 'بالأرقام',
     titleLines: ['فريق يعرف', 'إيقاع المد'],
+    caption: 'تغازوت · ساحل الأطلسي',
     items: [
       { value: '3+', label: 'مرشدون محليون جاهزون' },
       { value: '4+', label: 'نقاط موج مميزة' },
@@ -1117,6 +1156,10 @@ const ar = {
     back: 'العودة إلى الرئيسية',
     eyebrow: 'الحجز',
     titleLines: ['احجز', 'مغامرتك'],
+    asideEyebrow: 'رحلة على الأطلسي',
+    asideTitle: 'إدارة أقل، وملح أكثر.',
+    asideBody: 'اختر الرحلة والتاريخ ودعنا نتولى الباقي. مدفوعات البطاقة مؤمّنة عبر YouCan Pay، والدفع النقدي عند الوصول مرحّب به دائماً.',
+    asidePoints: ['مرشدون محليون ومجموعات صغيرة', 'النقل من الباب إلى الباب مشمول', 'الدفع أونلاين أو نقداً عند الوصول'],
     serviceLabel: 'الخدمة',
     optionLabel: 'الخيار',
     dateLabel: 'التاريخ',
@@ -1157,6 +1200,8 @@ const ar = {
     paymentRetry: 'حاول مرة أخرى',
     paymentMountUnavailable: 'الدفع الآمن غير متاح حالياً. يمكنك الدفع عند الوصول بدلاً من ذلك.',
     payOnArrivalInstead: 'الدفع عند الوصول بدلاً من ذلك',
+    paymentUnverifiedTitle: 'لم يتم تأكيد الدفع',
+    paymentUnverifiedBody: 'تعذّر التحقق من الدفع. تواصل مع فريقنا قبل الدفع مرة أخرى.',
     paymentSuccessTitle: 'تم الدفع بنجاح!',
     paymentSuccessBody: 'تم تأكيد حجزك. يسعدنا رؤيتك!',
     paymentPaidTitle: 'تم تأكيد الدفع',

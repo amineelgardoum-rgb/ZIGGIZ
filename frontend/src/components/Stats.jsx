@@ -23,55 +23,60 @@ function Counter({ value, className }) {
 
 export default function Stats() {
   const { t } = useI18n();
+
   return (
     <section
       id="stats"
-      style={{
-        backgroundImage: "url('/images/background/agadir.jpg')",
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-      }}
-      className="relative isolate flex min-h-[34rem] scroll-mt-24 flex-col items-center justify-center overflow-hidden rounded-[2rem] bg-ocean-deep px-6 py-12 text-white sm:px-10 sm:py-16"
+      className="relative isolate scroll-mt-24 overflow-hidden rounded-[2rem] bg-sand-deep"
     >
-      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-ocean-deep/85 via-ocean-deep/45 to-ocean-deep/70" />
-      <div
-        className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full bg-ocean-light/10 blur-3xl"
-        aria-hidden="true"
-      />
-
-      <div className="mx-auto mt-4  max-w-5xl">
-        <div className="flex flex-col items-center text-center">
-          <span className="inline-flex rounded-full border border-white/15 bg-black/30 px-4 py-2 backdrop-blur-md">
-            <Eyebrow tone="light">{t.stats.eyebrow}</Eyebrow>
-          </span>
-          <StackedLines
-            lines={t.stats.titleLines}
-            className="mt-4 font-display text-4xl font-medium leading-[0.95] tracking-tight sm:text-6xl"
+      <div className="grid lg:grid-cols-[0.95fr_1.05fr]">
+        <div className="relative min-h-[24rem] overflow-hidden">
+          <img
+            src="/images/background/agadir.jpg"
+            alt="The Atlantic coastline near Agadir"
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
           />
+          <div className="absolute inset-0 bg-gradient-to-t from-ocean-deep/85 via-ocean-deep/15 to-transparent" />
+
+          <div className="absolute right-6 top-6 rounded-full border border-foam/35 bg-ocean-deep/25 px-4 py-2 text-[0.55rem] font-semibold uppercase tracking-[0.2em] text-foam backdrop-blur">
+            30°25′N · 9°36′W
+          </div>
+
+          <div className="absolute inset-x-6 bottom-6 flex items-end justify-between gap-4 text-foam">
+            <p className="font-display text-3xl font-medium tracking-tight">Taghazout</p>
+            <p className="max-w-[9rem] text-end text-[0.6rem] font-semibold uppercase leading-relaxed tracking-[0.18em] text-foam/75">
+              {t.stats.caption}
+            </p>
+          </div>
+        </div>
+
+        <div className="relative bg-sand px-6 py-12 sm:px-10 sm:py-16">
+          <div className="pointer-events-none absolute inset-0 pattern-zellige opacity-40" aria-hidden="true" />
+          <div className="relative">
+            <Eyebrow>{t.stats.eyebrow}</Eyebrow>
+            <StackedLines
+              as="h2"
+              lines={t.stats.titleLines}
+              className="mt-4 max-w-lg font-display text-4xl font-medium leading-[0.95] tracking-tight text-ink sm:text-6xl"
+            />
+
+            <dl className="mt-10 grid grid-cols-2 gap-x-6 gap-y-8">
+              {t.stats.items.map((stat) => (
+                <div key={stat.label} className="border-t border-hairline pt-4">
+                  <dt className="sr-only">{stat.label}</dt>
+                  <Counter
+                    value={stat.value}
+                    className="font-display text-5xl font-medium tracking-tight text-ocean sm:text-6xl"
+                  />
+                  <dd className="mt-2 text-sm leading-relaxed text-ink-soft">{stat.label}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
       </div>
-
-      <dl className="grid w-full grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-4">
-        {t.stats.items.map((s, i) => (
-          <motion.div
-            key={s.label}
-            className="group flex flex-col items-center rounded-xl border border-white/15 bg-black/30 p-6 text-center backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.35)] transition-colors duration-300 hover:border-sun/60 cursor-pointer transition-transform  ease-out hover:-translate-y-2 "
-            initial={{ opacity: 0, y: 40 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-15%' }}
-            transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: i * 0.14 }}
-          >
-            <dt className="sr-only">{s.label}</dt>
-            <Counter
-              value={s.value}
-              className="font-display text-6xl font-medium tracking-tight sm:text-7xl"
-            />
-            <dd className="mt-3 text-sm text-white/70 transition-colors duration-300 group-hover:text-white/90">
-              {s.label}
-            </dd>
-          </motion.div>
-        ))}
-      </dl>
     </section>
   );
 }

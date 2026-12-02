@@ -27,7 +27,7 @@ public class SurfServiceService {
     @Transactional(readOnly = true)
     public ServiceResponse getServiceById(Long id) {
         SurfService surfService = surfServiceRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Service not found with id: " + id));
+                .orElseThrow(() -> new IllegalArgumentException("Service not found with id: " + id));
         return toResponse(surfService);
     }
 

@@ -12,6 +12,12 @@ import org.springframework.stereotype.Component;
 public class YouCanPayProperties {
 
     /**
+     * Explicit kill switch. Lets a deployment ship without payment keys
+     * without accidentally accepting card payments with placeholders.
+     */
+    private boolean enabled = true;
+
+    /**
      * Private key from YouCan Pay dashboard > Settings > API Keys.
      * Set it with the YOUCANPAY_PRIVATE_KEY environment variable.
      */

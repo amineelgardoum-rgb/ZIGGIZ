@@ -21,11 +21,22 @@ export function validateReservation(values) {
   if (!date) {
     errors.date = 'required';
   } else {
-    const picked = new Date(`${date}T00:00:00`);
+    // Round-trip the parts: `new Date('2026-02-31')` silently rolls over to
+    // March, which the backend's LocalDate parser would reject instead.
+    const [year, month, day] = String(date).split('-').map(Number);
+    const picked = new Date(year, month - 1, day);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    if (Number.isNaN(picked.getTime())) errors.date = 'dateInvalid';
-    else if (picked < today) errors.date = 'datePast';
+    if (
+      Number.isNaN(picked.getTime()) ||
+      picked.getFullYear() !== year ||
+      picked.getMonth() !== month - 1 ||
+      picked.getDate() !== day
+    ) {
+      errors.date = 'dateInvalid';
+    } else if (picked < today) {
+      errors.date = 'datePast';
+    }
   }
 
   const people = Number(values.people);

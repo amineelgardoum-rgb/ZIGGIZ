@@ -85,8 +85,8 @@ public YouCanPayGateway(YouCanPayProperties properties) {
 
             return new TokenizeResult(response.getTransactionId(), response.getToken().getId());
         } catch (RestClientResponseException ex) {
-            log.warn("YouCan Pay tokenize failed with status {}: {}",
-                    ex.getStatusCode().value(), ex.getResponseBodyAsString());
+            log.warn("YouCan Pay tokenize failed with status {}",
+                    ex.getStatusCode().value());
             throw new PaymentException(HttpStatus.BAD_GATEWAY,
                     "YouCan Pay rejected the payment request.", ex);
         } catch (RestClientException ex) {
@@ -129,8 +129,8 @@ public YouCanPayGateway(YouCanPayProperties properties) {
                     response.getOrderId()
             );
         } catch (RestClientResponseException ex) {
-            log.warn("YouCan Pay transaction lookup failed with status {}: {}",
-                    ex.getStatusCode().value(), ex.getResponseBodyAsString());
+            log.warn("YouCan Pay transaction lookup failed with status {}",
+                    ex.getStatusCode().value());
             throw new PaymentException(HttpStatus.BAD_GATEWAY,
                     "Could not verify the payment with YouCan Pay.", ex);
         } catch (RestClientException ex) {
@@ -166,7 +166,9 @@ public YouCanPayGateway(YouCanPayProperties properties) {
 
     @Override
     public boolean isConfigured() {
-        return properties.getPrivateKey() != null && !properties.getPrivateKey().isBlank();
+        return properties.isEnabled()
+                && properties.getPrivateKey() != null
+                && !properties.getPrivateKey().isBlank();
     }
 
     @Override

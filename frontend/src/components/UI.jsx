@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 
 export function Eyebrow({ children, tone = 'dark', className = '' }) {
-  const text = tone === 'light' ? 'text-white' : 'text-ink-soft';
+  const text = tone === 'light' ? 'text-foam' : 'text-ink-soft';
   const dot = tone === 'light' ? 'bg-ocean-light' : 'bg-ocean';
   return (
     <span className={`inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] ${text} ${className}`}>
@@ -40,8 +40,8 @@ export function PillButton({ children, variant = 'solid', onClick, href, type = 
 export function ArrowButton({ direction = 'next', variant = 'outline', onClick, label }) {
   const base = 'grid size-12 sm:size-14 place-items-center rounded-full border transition-colors';
   const variants = {
-    outline: 'border-hairline text-ink hover:border-ink hover:bg-transparent',
-    solid: 'border-ink bg-ink text-white hover:bg-ocean-deep',
+    outline: 'border-foam/30 text-foam hover:border-sun hover:bg-sun hover:text-ocean-deep',
+    solid: 'border-ink bg-ink text-foam hover:bg-ocean-deep',
   };
   return (
     <motion.button

@@ -25,5 +25,6 @@ public class BookingResponse {
     private String customerEmail;
     private String message;
     private String status;
+    private String paymentMethod;
     private LocalDateTime createdAt;
 }

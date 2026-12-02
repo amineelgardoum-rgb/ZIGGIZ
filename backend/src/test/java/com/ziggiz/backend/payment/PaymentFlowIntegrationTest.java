@@ -64,7 +64,8 @@ class PaymentFlowIntegrationTest {
                 "time", "06:15",
                 "people", 2,
                 "name", "Payment Test",
-                "email", email
+                "email", email,
+                "paymentMethod", "CARD"
         ));
 
         JsonNode bookingResponse = objectMapper.readTree(client.post()

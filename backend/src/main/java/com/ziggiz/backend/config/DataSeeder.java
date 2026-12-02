@@ -26,20 +26,28 @@ public class DataSeeder implements CommandLineRunner {
     private final UserRepository userRepository;
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
     public void run(String... args) {
         seedAdmin();
         seedServices();
         seedReviews();
     }
 
+    @org.springframework.beans.factory.annotation.Value("${app.admin-password:}")
+    private String adminPassword;
+
     private void seedAdmin() {
-        if (userRepository.existsByEmail("admin@ziggiz.com")) return;
-        userRepository.save(User.builder()
-                .fullName("Admin")
-                .email("admin@ziggiz.com")
-                .password("admin123")
-                .role(Role.ADMIN)
-                .build());
+        if (adminPassword.isBlank()) return;
+        User admin = userRepository.findByEmail("admin@ziggiz.com")
+                .orElseGet(() -> User.builder().fullName("Admin").email("admin@ziggiz.com")
+                        .role(Role.ADMIN).build());
+        if (admin.getRole() != Role.ADMIN) throw new IllegalStateException("Admin email already in use");
+        var encoder = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
+        if (admin.getPassword() == null || !admin.getPassword().startsWith("$2")
+                || !encoder.matches(adminPassword, admin.getPassword())) {
+            admin.setPassword(encoder.encode(adminPassword));
+            userRepository.save(admin);
+        }
     }
 
     /**
@@ -162,19 +170,19 @@ public class DataSeeder implements CommandLineRunner {
         User sarah = userRepository.save(User.builder()
                 .fullName("Sarah M.")
                 .email("sarah@example.com")
-                .password("password")
+                .password("!")
                 .build());
 
         User ahmed = userRepository.save(User.builder()
                 .fullName("Ahmed K.")
                 .email("ahmed@example.com")
-                .password("password")
+                .password("!")
                 .build());
 
         User luca = userRepository.save(User.builder()
                 .fullName("Luca P.")
                 .email("luca@example.com")
-                .password("password")
+                .password("!")
                 .build());
 
         reviewRepository.save(Review.builder()

@@ -1,5 +1,6 @@
 package com.ziggiz.backend.dto;
 
+import com.ziggiz.backend.model.PaymentMethod;
 import jakarta.validation.constraints.*;
 import lombok.*;
 
@@ -38,4 +39,9 @@ public class BookingRequest {
     private String email;
 
     private String message;
+
+    /**
+     * Optional for backwards compatibility. Missing means CASH.
+     */
+    private PaymentMethod paymentMethod;
 }

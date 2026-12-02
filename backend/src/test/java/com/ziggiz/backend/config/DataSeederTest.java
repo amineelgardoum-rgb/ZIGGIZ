@@ -1,16 +1,20 @@
 package com.ziggiz.backend.config;
 
 import com.ziggiz.backend.dto.ServiceResponse;
+import com.ziggiz.backend.model.Role;
+import com.ziggiz.backend.repository.UserRepository;
 import com.ziggiz.backend.service.SurfServiceService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The seeder must be safe to run against a database that already contains the
@@ -25,6 +29,20 @@ class DataSeederTest {
 
     @Autowired
     private SurfServiceService surfServiceService;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Test
+    @DisplayName("the dev default seeds a BCrypt admin that matches the README credentials")
+    void run_seedsAdminWithHashedDefaultPassword() {
+        dataSeeder.run();
+
+        var admin = userRepository.findByEmail("admin@ziggiz.com").orElseThrow();
+        assertEquals(Role.ADMIN, admin.getRole());
+        assertTrue(admin.getPassword().startsWith("$2"));
+        assertTrue(new BCryptPasswordEncoder().matches("admin123", admin.getPassword()));
+    }
 
     @Test
     @DisplayName("running the seeder twice does not duplicate services or options")

@@ -58,7 +58,7 @@ export default function Ticker() {
 
       <div className="group pointer-events-auto absolute inset-x-6 top-5 z-10 overflow-hidden opacity-70">
         <div
-          className="marquee flex w-max items-center gap-8 whitespace-nowrap text-[0.65rem] uppercase tracking-[0.4em] text-white/60 animate-[marquee_30s_linear_infinite] group-hover:[animation-play-state:paused]"
+          className="marquee flex w-max items-center gap-8 whitespace-nowrap text-[0.65rem] uppercase tracking-[0.4em] text-foam/60 animate-[marquee_30s_linear_infinite] group-hover:[animation-play-state:paused]"
         >
           {[...t.ticker.spots, ...t.ticker.spots].map((spot, i) => (
             <span key={`${spot}-${i}`} className="flex items-center gap-8">
@@ -71,7 +71,7 @@ export default function Ticker() {
 
       <div className="relative z-20 flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
         <motion.div
-          className="grid size-28 shrink-0 place-items-center rounded-2xl text-center border-1 bg-sand-deep/20 backdrop-blur-md sm:size-32"
+          className="grid size-28 shrink-0 place-items-center rounded-2xl border border-foam/20 bg-ocean-deep/40 text-center text-foam backdrop-blur-md sm:size-32"
           initial={{ opacity: 0, scale: 0.9 }}
           whileInView={{ opacity: 1, scale: 1 }}
           viewport={{ once: true }}
@@ -79,19 +79,19 @@ export default function Ticker() {
           transition={{ type: 'spring', stiffness: 220, damping: 22 }}
         >
           <span className="block text-2xl font-medium">{t.ticker.percent}</span>
-          <span className="mx-auto mt-1 block max-w-[7em] text-[0.6rem] text-ink-soft">
+          <span className="mx-auto mt-1 block max-w-[7em] text-[0.6rem] text-foam/65">
             {t.ticker.percentLabel}
           </span>
         </motion.div>
 
         <motion.article
-          className="flex max-w-md flex-col gap-4 border-1 rounded-3xl bg-sand-deep/20 backdrop-blur-md  p-5 sm:gap-5 sm:p-6"
+          className="flex max-w-md flex-col gap-4 rounded-3xl border border-foam/15 bg-ocean-deep/40 p-5 text-foam backdrop-blur-md sm:gap-5 sm:p-6"
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ type: 'spring', stiffness: 200, damping: 26, delay: 0.12 }}
         >
-          <span className="w-fit rounded-xl bg-sand px-4 py-2 text-xl font-medium">
+          <span className="w-fit rounded-xl bg-sun px-4 py-2 text-xl font-medium text-ocean-deep">
             <AnimatePresence mode="wait" initial={false}>
               <motion.span
                 key={index}
@@ -113,8 +113,8 @@ export default function Ticker() {
               exit={{ opacity: 0, y: -14 }}
               transition={{ duration: 0.25 }}
             >
-              <h3 className="text-lg font-medium">{copy.cardTitle}</h3>
-              <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+              <h3 className="text-lg font-medium text-foam">{copy.cardTitle}</h3>
+              <p className="mt-2 text-xs leading-relaxed text-foam/70">
                 {copy.cardDescription}
               </p>
             </motion.div>
@@ -124,7 +124,7 @@ export default function Ticker() {
 
       <h2
         id="trust-title"
-        className="pointer-events-none relative z-0 mx-auto mt-8 max-w-[88rem] select-none rounded-2xl border border-white/20 bg-white/10 px-3 py-6 text-[10vw] font-medium uppercase leading-[1.02] tracking-tight backdrop-blur-md sm:mt-12 sm:px-5 sm:py-10 sm:text-[8.2vw]"
+        className="pointer-events-none relative z-0 mx-auto mt-8 max-w-[88rem] select-none rounded-2xl border border-foam/20 bg-foam/10 px-3 py-6 text-[10vw] font-medium uppercase leading-[1.02] tracking-tight text-foam backdrop-blur-md sm:mt-12 sm:px-5 sm:py-10 sm:text-[8.2vw]"
       >
         <AnimatePresence mode="wait">
           <motion.div
@@ -132,8 +132,8 @@ export default function Ticker() {
             className="flex justify-between"
             exit={{ opacity: 0, transition: { duration: 0.25 } }}
           >
-            <RevealGhostWord word={copy.headline[0]} x={xTL} color="#FFF" />
-            <RevealGhostWord word={copy.headline[1]} x={xTR} color="#94aef3" />
+            <RevealGhostWord word={copy.headline[0]} x={xTL} color="#FFFBF3" />
+            <RevealGhostWord word={copy.headline[1]} x={xTR} color="#E8AD45" />
           </motion.div>
         </AnimatePresence>
         <AnimatePresence mode="wait">
@@ -142,8 +142,8 @@ export default function Ticker() {
             className="flex justify-between"
             exit={{ opacity: 0, transition: { duration: 0.25 } }}
           >
-            <RevealGhostWord word={copy.headline[2]} x={xBL} color="#000" />
-            <RevealGhostWord word={copy.headline[3]} x={xBR} color="#0036ac" />
+            <RevealGhostWord word={copy.headline[2]} x={xBL} color="#4FA8A0" />
+            <RevealGhostWord word={copy.headline[3]} x={xBR} color="#B85C3E" />
           </motion.div>
         </AnimatePresence>
       </h2>
@@ -151,7 +151,7 @@ export default function Ticker() {
       <div className="relative z-10 mx-auto mt-6 flex justify-center sm:mt-0">
         <div className="sm:absolute sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2">
           <motion.figure
-            className="relative aspect-[3/4] w-56 shrink-0 overflow-hidden rounded-3xl bg-ocean shadow-xl sm:w-72"
+            className="relative aspect-[3/4] w-56 shrink-0 overflow-hidden rounded-3xl bg-ocean shadow-xl shadow-ocean-deep/40 sm:w-72"
             animate={{ y: [0, -10, 0], rotate: -6 }}
             transition={{ duration: 6, ease: 'easeInOut', repeat: Infinity }}
             whileHover={{ scale: 1.05, rotate: -2 }}
@@ -174,7 +174,7 @@ export default function Ticker() {
                 />
               </motion.div>
             </AnimatePresence>
-            <figcaption className="absolute inset-x-3 bottom-3 rounded-xl bg-ocean-deep/40 px-4 py-2.5 text-white backdrop-blur">
+            <figcaption className="absolute inset-x-3 bottom-3 rounded-xl bg-ocean-deep/70 px-4 py-2.5 text-foam backdrop-blur">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.p
                   key={index}

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+@org.springframework.context.annotation.Profile("dev")
 @RestController
 @RequestMapping("/api/debug")
 @RequiredArgsConstructor
