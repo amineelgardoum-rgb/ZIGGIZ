@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /signin
 
-Sitemap: https://ziggiz.com/sitemap.xml
+Sitemap: Sitemap: https://ziggiz-app.whiteisland-efb0a2a8.germanywestcentral.azurecontainerapps.io/sitemap.xml
