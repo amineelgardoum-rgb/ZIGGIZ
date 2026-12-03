@@ -13,9 +13,9 @@ output "acr_login_server" {
   value       = azurerm_container_registry.main.login_server
 }
 
-output "supabase_project_ref" {
-  description = "Supabase project reference used for the Postgres JDBC connection."
-  value       = var.supabase_project_ref
+output "supabase_jdbc_url" {
+  description = "Supabase Postgres JDBC URL used for the datasource connection."
+  value       = var.supabase_jdbc_url
 }
 
 output "key_vault_name" {

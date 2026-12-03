@@ -51,8 +51,8 @@ variable "max_replicas" {
   default     = 3
 }
 
-variable "supabase_project_ref" {
-  description = "Supabase project reference (prefix of the Postgres host, e.g. 'abcdefghij')."
+variable "supabase_jdbc_url" {
+  description = "Supabase Postgres JDBC URL (e.g. jdbc:postgresql://<ref>.supabase.co:5432/postgres?sslmode=require)."
   type        = string
 }
 

@@ -201,7 +201,7 @@ resource "azurerm_container_app" "main" {
 
       env {
         name  = "SPRING_DATASOURCE_URL"
-        value = "jdbc:postgresql://${var.supabase_project_ref}.supabase.co:5432/postgres?sslmode=require"
+        value = var.supabase_jdbc_url
       }
 
       env {
