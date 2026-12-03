@@ -13,9 +13,9 @@ output "acr_login_server" {
   value       = azurerm_container_registry.main.login_server
 }
 
-output "supabase_jdbc_url" {
-  description = "Supabase Postgres JDBC URL used for the datasource connection."
-  value       = var.supabase_jdbc_url
+output "sql_server_fqdn" {
+  description = "Fully qualified domain name of the Azure SQL server."
+  value       = azurerm_mssql_server.main.fully_qualified_domain_name
 }
 
 output "key_vault_name" {

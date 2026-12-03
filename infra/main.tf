@@ -25,6 +25,38 @@ resource "azurerm_container_registry" "main" {
   tags                = var.tags
 }
 
+# Serverless SQL auto-pauses after an idle hour; cheap for a booking site.
+resource "azurerm_mssql_server" "main" {
+  name                          = var.sql_server_name
+  resource_group_name           = azurerm_resource_group.main.name
+  location                      = azurerm_resource_group.main.location
+  version                       = "12.0"
+  administrator_login           = var.sql_admin_login
+  administrator_login_password  = var.sql_admin_password
+  minimum_tls_version           = "1.2"
+  public_network_access_enabled = true
+  tags                          = var.tags
+}
+
+resource "azurerm_mssql_firewall_rule" "azure_services" {
+  name             = "AllowAzureServices"
+  server_id        = azurerm_mssql_server.main.id
+  start_ip_address = "0.0.0.0"
+  end_ip_address   = "0.0.0.0"
+}
+
+resource "azurerm_mssql_database" "main" {
+  name                        = var.database_name
+  server_id                   = azurerm_mssql_server.main.id
+  sku_name                    = "GP_S_Gen5_1"
+  min_capacity                = 0.5
+  auto_pause_delay_in_minutes = 60
+  max_size_gb                 = 32
+  zone_redundant              = false
+  storage_account_type        = "Local"
+  tags                        = var.tags
+}
+
 resource "azurerm_key_vault" "main" {
   name                       = var.key_vault_name
   resource_group_name        = azurerm_resource_group.main.name
@@ -42,6 +74,13 @@ resource "azurerm_role_assignment" "deployer_secrets_officer" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Secrets Officer"
   principal_id         = data.azurerm_client_config.current.object_id
+}
+
+resource "azurerm_key_vault_secret" "sql_admin_password" {
+  name         = "sql-admin-password"
+  value        = var.sql_admin_password
+  key_vault_id = azurerm_key_vault.main.id
+  depends_on   = [azurerm_role_assignment.deployer_secrets_officer]
 }
 
 resource "azurerm_key_vault_secret" "jwt_secret" {
@@ -138,6 +177,11 @@ resource "azurerm_container_app" "main" {
   }
 
   secret {
+    name  = "sql-admin-password"
+    value = var.sql_admin_password
+  }
+
+  secret {
     name  = "jwt-secret"
     value = var.jwt_secret
   }
@@ -201,17 +245,17 @@ resource "azurerm_container_app" "main" {
 
       env {
         name  = "SPRING_DATASOURCE_URL"
-        value = var.supabase_jdbc_url
+        value = "jdbc:sqlserver://${azurerm_mssql_server.main.name}.database.windows.net:1433;database=${var.database_name};encrypt=true;trustServerCertificate=false;loginTimeout=30"
       }
 
       env {
         name  = "SPRING_DATASOURCE_USERNAME"
-        value = var.supabase_db_username
+        value = var.sql_admin_login
       }
 
       env {
-        name  = "SPRING_DATASOURCE_PASSWORD"
-        value = var.supabase_db_password
+        name        = "SPRING_DATASOURCE_PASSWORD"
+        secret_name = "sql-admin-password"
       }
 
       env {
@@ -285,6 +329,7 @@ resource "azurerm_container_app" "main" {
 
   depends_on = [
     azurerm_role_assignment.acr_pull,
+    azurerm_mssql_firewall_rule.azure_services,
   ]
 
   # Image rollouts are owned by CI (immutable SHA tags). Terraform provisions

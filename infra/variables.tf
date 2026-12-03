@@ -51,19 +51,25 @@ variable "max_replicas" {
   default     = 3
 }
 
-variable "supabase_jdbc_url" {
-  description = "Supabase Postgres JDBC URL (e.g. jdbc:postgresql://<ref>.supabase.co:5432/postgres?sslmode=require)."
+variable "sql_server_name" {
+  description = "Azure SQL Server name (globally unique)."
   type        = string
 }
 
-variable "supabase_db_username" {
-  description = "Database user for the Supabase Postgres instance."
+variable "database_name" {
+  description = "Azure SQL database name."
   type        = string
-  default     = "postgres"
+  default     = "ziggizdb"
 }
 
-variable "supabase_db_password" {
-  description = "Password for the Supabase Postgres instance."
+variable "sql_admin_login" {
+  description = "Administrator login for the Azure SQL server."
+  type        = string
+  default     = "ziggizadmin"
+}
+
+variable "sql_admin_password" {
+  description = "Administrator password for the Azure SQL server."
   type        = string
   sensitive   = true
 }
