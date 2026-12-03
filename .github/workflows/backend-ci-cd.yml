@@ -111,6 +111,12 @@ jobs:
       group: ziggiz-production-deployment
       cancel-in-progress: false
 
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+      ACR_NAME: ${{ secrets.ACR_NAME }}
+      APP_NAME: ${{ secrets.CONTAINER_APP_NAME }}
+      RESOURCE_GROUP: ${{ secrets.RESOURCE_GROUP }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -120,11 +126,35 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: Build and push image to ACR
+      - name: Validate Supabase configuration
         env:
-          IMAGE_TAG: ${{ github.sha }}
-          ACR_NAME: ${{ secrets.ACR_NAME }}
+          DB_URL: ${{ secrets.TF_SUPABASE_DB_URL }}
+          DB_USERNAME: ${{ secrets.TF_SUPABASE_DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.TF_SUPABASE_DB_PASSWORD }}
         run: |
+          set -euo pipefail
+
+          if [[ "$DB_URL" != jdbc:postgresql://* ]]; then
+            echo "ERROR: Invalid PostgreSQL JDBC URL"
+            exit 1
+          fi
+
+          if [[ -z "$DB_USERNAME" ]]; then
+            echo "ERROR: Supabase username is missing"
+            exit 1
+          fi
+
+          if [[ -z "$DB_PASSWORD" ]]; then
+            echo "ERROR: Supabase password is missing"
+            exit 1
+          fi
+
+          echo "Supabase configuration validated"
+
+      - name: Build and push image to ACR
+        run: |
+          set -euo pipefail
+
           az acr login --name "$ACR_NAME"
 
           docker build \
@@ -135,30 +165,60 @@ jobs:
           docker push \
             "$ACR_NAME.azurecr.io/ziggiz-backend:$IMAGE_TAG"
 
-      - name: Roll out the new image
+      - name: Configure Supabase secrets in Azure
         env:
-          IMAGE_TAG: ${{ github.sha }}
-          ACR_NAME: ${{ secrets.ACR_NAME }}
-          APP_NAME: ${{ secrets.CONTAINER_APP_NAME }}
-          RESOURCE_GROUP: ${{ secrets.RESOURCE_GROUP }}
+          DB_URL: ${{ secrets.TF_SUPABASE_DB_URL }}
+          DB_USERNAME: ${{ secrets.TF_SUPABASE_DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.TF_SUPABASE_DB_PASSWORD }}
         run: |
+          set -euo pipefail
+
+          az containerapp secret set \
+            --name "$APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --secrets \
+              "db-url=$DB_URL" \
+              "db-username=$DB_USERNAME" \
+              "db-password=$DB_PASSWORD" \
+            --output none
+
+          echo "Supabase secrets configured in Azure"
+
+      - name: Roll out the new image
+        id: rollout
+        run: |
+          set -euo pipefail
+
           az containerapp update \
             --name "$APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \
-            --image "$ACR_NAME.azurecr.io/ziggiz-backend:$IMAGE_TAG"
+            --image "$ACR_NAME.azurecr.io/ziggiz-backend:$IMAGE_TAG" \
+            --set-env-vars \
+              SPRING_PROFILES_ACTIVE=prod \
+              SPRING_DATASOURCE_URL=secretref:db-url \
+              SPRING_DATASOURCE_USERNAME=secretref:db-username \
+              SPRING_DATASOURCE_PASSWORD=secretref:db-password \
+              SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.postgresql.Driver \
+              SPRING_JPA_DATABASE_PLATFORM=org.hibernate.dialect.PostgreSQLDialect \
+              RESTART_AT="$(date -u +%Y%m%d%H%M%S)" \
+            --output none
+
+          REVISION=$(az containerapp show \
+            --name "$APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query properties.latestRevisionName \
+            -o tsv)
+
+          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+          echo "Deployed revision: $REVISION"
 
       - name: Verify deployment health
         env:
-          APP_NAME: ${{ secrets.CONTAINER_APP_NAME }}
-          RESOURCE_GROUP: ${{ secrets.RESOURCE_GROUP }}
+          TARGET_REVISION: ${{ steps.rollout.outputs.revision }}
         run: |
-          for attempt in $(seq 1 40); do
+          set -euo pipefail
 
-            LATEST=$(az containerapp show \
-              --name "$APP_NAME" \
-              --resource-group "$RESOURCE_GROUP" \
-              --query properties.latestRevisionName \
-              -o tsv)
+          for attempt in $(seq 1 40); do
 
             READY=$(az containerapp show \
               --name "$APP_NAME" \
@@ -166,20 +226,47 @@ jobs:
               --query properties.latestReadyRevisionName \
               -o tsv)
 
-            if [ -n "$LATEST" ] && [ "$LATEST" = "$READY" ]; then
-              echo "Deployment successful: $READY"
+            HEALTH=$(az containerapp revision show \
+              --name "$APP_NAME" \
+              --resource-group "$RESOURCE_GROUP" \
+              --revision "$TARGET_REVISION" \
+              --query properties.healthState \
+              -o tsv)
+
+            echo "Attempt $attempt/40"
+            echo "Target revision: $TARGET_REVISION"
+            echo "Ready revision: $READY"
+            echo "Health: $HEALTH"
+
+            if [[ -n "$TARGET_REVISION" && \
+                  "$TARGET_REVISION" == "$READY" && \
+                  "$HEALTH" == "Healthy" ]]; then
+              echo "Deployment successful"
               exit 0
             fi
 
-            echo "Waiting for revision to become ready..."
             sleep 15
           done
 
-          echo "ERROR: New revision did not become ready."
+          echo "ERROR: Deployment did not become healthy"
+          exit 1
 
+      - name: Deployment diagnostics
+        if: failure()
+        run: |
           az containerapp revision list \
             --name "$APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \
+            -o table || true
+
+      - name: Verify environment variable references
+        run: |
+          az containerapp show \
+            --name "$APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --query "properties.template.containers[].env[].{Name:name,Secret:secretRef}" \
             -o table
 
-          exit 1
+      - name: Azure logout
+        if: always()
+        run: az logout
