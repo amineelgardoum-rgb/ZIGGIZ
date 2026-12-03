@@ -30,7 +30,7 @@ jobs:
       - name: Azure login
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.AZURE_SERVICE_CONNECTION }}
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
 
       - name: Terraform fmt
         run: terraform fmt -check -recursive
