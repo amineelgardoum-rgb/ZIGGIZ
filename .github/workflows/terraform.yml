@@ -45,13 +45,14 @@ jobs:
       # still validates the configuration without touching production.
       - name: Write terraform.tfvars
         env:
-          SQL_ADMIN_PASSWORD: ${{ secrets.TF_SQL_ADMIN_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_USERNAME: ${{ secrets.SUPABASE_DB_USERNAME }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           JWT_SECRET: ${{ secrets.TF_JWT_SECRET }}
           ADMIN_PASSWORD: ${{ secrets.TF_ADMIN_PASSWORD }}
           YOUCANPAY_PRIVATE_KEY: ${{ secrets.YOUCANPAY_PRIVATE_KEY }}
           YOUCANPAY_PUBLIC_KEY: ${{ secrets.YOUCANPAY_PUBLIC_KEY }}
           ACR_NAME: ${{ secrets.ACR_NAME }}
-          SQL_SERVER_NAME: ${{ secrets.SQL_SERVER_NAME }}
           KEY_VAULT_NAME: ${{ secrets.KEY_VAULT_NAME }}
         run: |
           cat > terraform.tfvars <<EOF
@@ -61,10 +62,9 @@ jobs:
           acr_name               = "${ACR_NAME:-ziggizacrci}"
           container_app_name     = "ziggiz-app"
           container_app_env_name = "ziggiz-env"
-          sql_server_name        = "${SQL_SERVER_NAME:-ziggiz-sql-ci}"
-          database_name          = "ziggizdb"
-          sql_admin_login        = "ziggizadmin"
-          sql_admin_password     = "${SQL_ADMIN_PASSWORD:-REPLACE_WITH_STRONG_PASSWORD}"
+          supabase_project_ref   = "${SUPABASE_PROJECT_REF:-ziggizxxxxxxxxx}"
+          supabase_db_username    = "${SUPABASE_DB_USERNAME:-postgres}"
+          supabase_db_password    = "${SUPABASE_DB_PASSWORD:-REPLACE_WITH_SUPABASE_DB_PASSWORD}"
           key_vault_name         = "${KEY_VAULT_NAME:-ziggiz-kv-ci}"
           jwt_secret             = "${JWT_SECRET:-REPLACE_WITH_32_PLUS_RANDOM_CHARACTERS}"
           admin_password         = "${ADMIN_PASSWORD:-REPLACE_WITH_STRONG_ADMIN_PASSWORD}"

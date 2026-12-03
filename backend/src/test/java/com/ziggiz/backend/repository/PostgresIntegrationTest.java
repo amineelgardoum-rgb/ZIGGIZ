@@ -15,13 +15,14 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.MSSQLServerContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.concurrent.Executors;
@@ -34,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Run the shared HTTP contract, slot concurrency checks and upgrade rehearsal
- * on a disposable SQL Server using the production application profile.
+ * on a disposable PostgreSQL using the production application profile.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles(value = "prod", inheritProfiles = false)
@@ -45,14 +46,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "payment.youcanpay.error-url=http://localhost/error",
         "payment.youcanpay.enabled=false"
 })
-class SqlServerIntegrationTest extends ApiContractIntegrationTest {
+class PostgresIntegrationTest extends ApiContractIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Database {
         @Bean
         @ServiceConnection
-        MSSQLServerContainer<?> sqlServer() {
-            return new MSSQLServerContainer<>("mcr.microsoft.com/mssql/server:2022-latest").acceptLicense();
+        PostgreSQLContainer<?> postgres() {
+            return new PostgreSQLContainer<>("postgres:16-alpine");
         }
     }
 
@@ -63,10 +64,10 @@ class SqlServerIntegrationTest extends ApiContractIntegrationTest {
     private BookingRepository bookingRepository;
 
     @Test
-    @DisplayName("native slot query and payment method work on SQL Server")
-    void bookingSlotAndPaymentMethod_workOnSqlServer() {
+    @DisplayName("native slot query and payment method work on PostgreSQL")
+    void bookingSlotAndPaymentMethod_workOnPostgres() {
         LocalDate date = LocalDate.now().plusDays(21);
-        String email = "sqlserver-" + System.nanoTime() + "@example.com";
+        String email = "postgres-" + System.nanoTime() + "@example.com";
 
         BookingResponse created = bookingService.createBooking(
                 request("Agadir Tour", "10:00", date, email, PaymentMethod.CASH));
@@ -83,7 +84,7 @@ class SqlServerIntegrationTest extends ApiContractIntegrationTest {
 
         IllegalArgumentException duplicate = assertThrows(IllegalArgumentException.class,
                 () -> bookingService.createBooking(
-                        request("Agadir Tour", "10:00", date, "sqlserver-dup@example.com", PaymentMethod.CASH)));
+                        request("Agadir Tour", "10:00", date, "postgres-dup@example.com", PaymentMethod.CASH)));
         assertTrue(duplicate.getMessage().contains("time slot"));
     }
 
@@ -106,9 +107,9 @@ class SqlServerIntegrationTest extends ApiContractIntegrationTest {
                     assertEquals("Crocoparc", other.get(5, TimeUnit.SECONDS).getOptionName());
                 } catch (Exception ex) {
                     throw new AssertionError(jdbc.queryForList("""
-                            SELECT r.wait_type, r.wait_resource, t.text
-                            FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
-                            WHERE r.blocking_session_id > 0
+                            SELECT pid, wait_event_type, blocked_pid
+                            FROM pg_stat_activity
+                            WHERE pid <> pg_backend_pid() AND blocked_pid IS NOT NULL
                             """).toString(), ex);
                 }
             });
@@ -119,27 +120,31 @@ class SqlServerIntegrationTest extends ApiContractIntegrationTest {
 
     @Test
     void upgradePreservesLegacyBookingAndCanRunTwice() throws Exception {
-        String migration = new ClassPathResource("sql/20261203-booking-access.sql")
-                .getContentAsString(StandardCharsets.UTF_8);
         transactions.executeWithoutResult(tx -> {
             var booking = bookingService.createBooking(request("Agadir Tour", "10:00", LocalDate.now().plusDays(25),
                     "migration@example.com", PaymentMethod.CASH));
-            jdbc.execute("DROP INDEX ix_booking_slot ON dbo.bookings");
-            jdbc.execute("DROP INDEX ix_payment_transaction ON dbo.payments");
-            jdbc.execute("ALTER TABLE dbo.bookings DROP COLUMN customer_name, payment_access_hash");
-            jdbc.execute("ALTER TABLE dbo.reviews DROP COLUMN author_name");
+            jdbc.execute("DROP INDEX IF EXISTS ix_booking_slot");
+            jdbc.execute("DROP INDEX IF EXISTS ix_payment_transaction");
+            jdbc.execute("ALTER TABLE bookings DROP COLUMN IF EXISTS customer_name");
+            jdbc.execute("ALTER TABLE bookings DROP COLUMN IF EXISTS payment_access_hash");
+            jdbc.execute("ALTER TABLE reviews DROP COLUMN IF EXISTS author_name");
 
-            jdbc.execute(migration);
-            jdbc.execute(migration);
-            var legacy = jdbc.queryForMap("SELECT total_price_mad, customer_name, payment_access_hash FROM dbo.bookings WHERE id=?",
-                    booking.getId());
+            ScriptUtils.executeSqlScript(DataSourceUtils.getConnection(jdbc.getDataSource()),
+                    new ClassPathResource("sql/20261203-booking-access-postgres.sql"));
+            ScriptUtils.executeSqlScript(DataSourceUtils.getConnection(jdbc.getDataSource()),
+                    new ClassPathResource("sql/20261203-booking-access-postgres.sql"));
+            var legacy = jdbc.queryForMap("""
+                    SELECT total_price_mad, customer_name, payment_access_hash
+                    FROM bookings WHERE id = ?
+                    """, booking.getId());
             assertEquals(0, new BigDecimal("600.00").compareTo((BigDecimal) legacy.get("total_price_mad")));
             assertNull(legacy.get("customer_name"));
             assertNull(legacy.get("payment_access_hash"));
             assertEquals(2, jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM sys.indexes WHERE
-                    (object_id=OBJECT_ID('dbo.bookings') AND name='ix_booking_slot') OR
-                    (object_id=OBJECT_ID('dbo.payments') AND name='ix_payment_transaction')
+                    SELECT COUNT(*) FROM pg_indexes
+                    WHERE schemaname = 'public'
+                      AND ((tablename = 'bookings' AND indexname = 'ix_booking_slot')
+                        OR (tablename = 'payments' AND indexname = 'ix_payment_transaction'))
                     """, Integer.class));
             tx.setRollbackOnly();
         });
@@ -152,7 +157,7 @@ class SqlServerIntegrationTest extends ApiContractIntegrationTest {
                 .date(date)
                 .time(time)
                 .people(2)
-                .name("SQL Server Test")
+                .name("Postgres Test")
                 .email(email)
                 .paymentMethod(method)
                 .build();

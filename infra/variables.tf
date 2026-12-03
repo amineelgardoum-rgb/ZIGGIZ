@@ -51,25 +51,19 @@ variable "max_replicas" {
   default     = 3
 }
 
-variable "sql_server_name" {
-  description = "Azure SQL Server name (globally unique)."
+variable "supabase_project_ref" {
+  description = "Supabase project reference (prefix of the Postgres host, e.g. 'abcdefghij')."
   type        = string
 }
 
-variable "database_name" {
-  description = "Azure SQL database name."
+variable "supabase_db_username" {
+  description = "Database user for the Supabase Postgres instance."
   type        = string
-  default     = "ziggizdb"
+  default     = "postgres"
 }
 
-variable "sql_admin_login" {
-  description = "Administrator login for the Azure SQL server."
-  type        = string
-  default     = "ziggizadmin"
-}
-
-variable "sql_admin_password" {
-  description = "Administrator password for the Azure SQL server."
+variable "supabase_db_password" {
+  description = "Password for the Supabase Postgres instance."
   type        = string
   sensitive   = true
 }

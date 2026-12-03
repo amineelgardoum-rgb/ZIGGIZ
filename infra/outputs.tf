@@ -13,9 +13,9 @@ output "acr_login_server" {
   value       = azurerm_container_registry.main.login_server
 }
 
-output "sql_server_fqdn" {
-  description = "Fully qualified domain name of the Azure SQL server."
-  value       = azurerm_mssql_server.main.fully_qualified_domain_name
+output "supabase_project_ref" {
+  description = "Supabase project reference used for the Postgres JDBC connection."
+  value       = var.supabase_project_ref
 }
 
 output "key_vault_name" {
