@@ -30,7 +30,7 @@ jobs:
       - name: Azure login
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          creds: ${{ secrets.AZURE_SERVICE_CONNECTION }}
 
       - name: Terraform fmt
         run: terraform fmt -check -recursive
@@ -45,14 +45,13 @@ jobs:
       # still validates the configuration without touching production.
       - name: Write terraform.tfvars
         env:
-          TF_SUPABASE_DB_URL: ${{ secrets.TF_SUPABASE_DB_URL }}
-          TF_SUPABASE_DB_USERNAME: ${{ secrets.TF_SUPABASE_DB_USERNAME }}
-          TF_SUPABASE_DB_PASSWORD: ${{ secrets.TF_SUPABASE_DB_PASSWORD }}
+          SQL_ADMIN_PASSWORD: ${{ secrets.TF_SQL_ADMIN_PASSWORD }}
           JWT_SECRET: ${{ secrets.TF_JWT_SECRET }}
           ADMIN_PASSWORD: ${{ secrets.TF_ADMIN_PASSWORD }}
           YOUCANPAY_PRIVATE_KEY: ${{ secrets.YOUCANPAY_PRIVATE_KEY }}
           YOUCANPAY_PUBLIC_KEY: ${{ secrets.YOUCANPAY_PUBLIC_KEY }}
           ACR_NAME: ${{ secrets.ACR_NAME }}
+          SQL_SERVER_NAME: ${{ secrets.SQL_SERVER_NAME }}
           KEY_VAULT_NAME: ${{ secrets.KEY_VAULT_NAME }}
         run: |
           cat > terraform.tfvars <<EOF
@@ -62,9 +61,10 @@ jobs:
           acr_name               = "${ACR_NAME:-ziggizacrci}"
           container_app_name     = "ziggiz-app"
           container_app_env_name = "ziggiz-env"
-          supabase_jdbc_url     = "${TF_SUPABASE_DB_URL}"
-          supabase_db_username    = "${TF_SUPABASE_DB_USERNAME}"
-          supabase_db_password    = "${TF_SUPABASE_DB_PASSWORD}"
+          sql_server_name        = "${SQL_SERVER_NAME:-ziggiz-sql-ci}"
+          database_name          = "ziggizdb"
+          sql_admin_login        = "ziggizadmin"
+          sql_admin_password     = "${SQL_ADMIN_PASSWORD:-REPLACE_WITH_STRONG_PASSWORD}"
           key_vault_name         = "${KEY_VAULT_NAME:-ziggiz-kv-ci}"
           jwt_secret             = "${JWT_SECRET:-REPLACE_WITH_32_PLUS_RANDOM_CHARACTERS}"
           admin_password         = "${ADMIN_PASSWORD:-REPLACE_WITH_STRONG_ADMIN_PASSWORD}"

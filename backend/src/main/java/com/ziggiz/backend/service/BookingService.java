@@ -54,7 +54,7 @@ public class BookingService {
                         "Option not found: " + request.getOption() + " for service id: " + surfService.getId()));
         if (sessionTime != null) {
             // Serialize concurrent bookings for the same option. Locking by the
-            // primary key keeps the pessimistic lock on a single row.
+            // primary key avoids SQL Server range locks on the two-column index.
             option = serviceOptionRepository.findForUpdateById(option.getId())
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Option not found: " + request.getOption()));

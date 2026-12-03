@@ -39,9 +39,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
      * booking must not keep its slot blocked forever, therefore the status is
      * part of the query.
      *
-     * Native SQL with an explicit CAST to the column type keeps the LocalTime
-     * comparison valid across the supported databases (H2 in tests,
-     * PostgreSQL on Supabase).
+     * Native SQL with an explicit CAST is required on SQL Server: Hibernate
+     * binds LocalTime as datetime, and SQL Server refuses to compare that with
+     * the time column ("data types time and datetime are incompatible").
      */
     @Query(value = """
             SELECT COUNT(*)
