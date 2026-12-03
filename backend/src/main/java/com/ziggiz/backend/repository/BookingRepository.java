@@ -2,8 +2,11 @@ package com.ziggiz.backend.repository;
 
 import com.ziggiz.backend.model.Booking;
 import com.ziggiz.backend.model.BookingStatus;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -27,8 +30,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @EntityGraph(attributePaths = {"option", "option.service", "user"})
     Optional<Booking> findById(Long id);
 
-    @EntityGraph(attributePaths = {"option", "option.service", "user"})
-    List<Booking> findByStatus(BookingStatus status);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Booking> findForUpdateById(Long id);
 
     /**
      * Slots belong to the option, not the whole service: two different
@@ -54,4 +57,14 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("sessionTime") LocalTime sessionTime,
             @Param("excludedStatus") String excludedStatus
     );
+
+    @EntityGraph(attributePaths = {"option", "option.service", "user"})
+    List<Booking> findByIdGreaterThanOrderByIdAsc(long after, Limit limit);
+
+    @EntityGraph(attributePaths = {"option", "option.service", "user"})
+    List<Booking> findByStatusAndIdGreaterThanOrderByIdAsc(BookingStatus status, long after, Limit limit);
+
+    /** [status, count, sum(totalPriceMad)] per status, for the admin dashboard. */
+    @Query("select b.status, count(b), sum(b.totalPriceMad) from Booking b group by b.status")
+    List<Object[]> summarizeByStatus();
 }

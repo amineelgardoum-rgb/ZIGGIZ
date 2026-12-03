@@ -1,35 +1,38 @@
 import { useState } from 'react';
-import Loader from '../components/Loader';
+import Header from '../components/Header';
 import Hero from '../components/Hero';
-import Ticker from '../components/Ticker';
-import Lessons from '../components/Lessons';
-import Pricing from '../components/Pricing';
-import Stats from '../components/Stats';
-import Testimonials from '../components/Testimonials';
+import Deals from '../components/Deals';
+import HowItWorks from '../components/HowItWorks';
+import BookingBanner from '../components/BookingBanner';
+import Destinations from '../components/Destinations';
+import IncludedBand from '../components/IncludedBand';
+import DayTrips from '../components/DayTrips';
+import House from '../components/House';
+import Rhythm from '../components/Rhythm';
 import Footer from '../components/Footer';
 import MenuOverlay from '../components/MenuOverlay';
-import TopBar from '../components/TopBar';
+import ActionBar from '../components/ActionBar';
 
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <>
-      <Loader />
-
-      <main className="flex w-full flex-col gap-3 overflow-x-clip px-2 pb-2 sm:px-3 sm:pb-3">
-        <TopBar />
-
-        <Hero onOpenMenu={() => setMenuOpen(true)} />
-        <Ticker />
-        <Lessons />
-        <Pricing />
-        <Stats />
-        <Testimonials />
-        <Footer />
+    <div className="min-h-screen bg-sand">
+      <Header onOpenMenu={() => setMenuOpen(true)} />
+      <main>
+        <Hero />
+        <Deals />
+        <HowItWorks />
+        <BookingBanner />
+        <Destinations />
+        <IncludedBand />
+        <DayTrips />
+        <House />
+        <Rhythm />
       </main>
-
+      <Footer />
+      <ActionBar />
       <MenuOverlay open={menuOpen} onClose={() => setMenuOpen(false)} />
-    </>
+    </div>
   );
 }

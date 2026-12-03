@@ -1,5 +1,6 @@
 package com.ziggiz.backend.controller;
 
+import com.ziggiz.backend.dto.ListWindow;
 import com.ziggiz.backend.config.JwtUtil;
 import com.ziggiz.backend.dto.ReviewRequest;
 import com.ziggiz.backend.dto.ReviewResponse;
@@ -10,7 +11,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -49,10 +49,8 @@ class ReviewControllerTest {
     @Mock
     private ReviewService reviewService;
 
-    @Mock
-    private JwtUtil jwtUtil;
+    private final JwtUtil jwtUtil = new JwtUtil("test-key-with-at-least-thirty-two-bytes", 60_000);
 
-    @InjectMocks
     private ReviewController reviewController;
 
     @Mock
@@ -64,6 +62,7 @@ class ReviewControllerTest {
 
     @BeforeEach
     void setUp() {
+        reviewController = new ReviewController(reviewService, jwtUtil);
         testReviewResponse = ReviewResponse.builder()
                 .id(1L)
                 .quote("Amazing surf experience!")
@@ -81,7 +80,7 @@ class ReviewControllerTest {
                 .role("Tourist")
                 .build();
 
-        validAdminToken = "valid-admin-token";
+        validAdminToken = jwtUtil.generateToken(1L, "admin@example.test", "ADMIN");
     }
 
     @Nested
@@ -93,10 +92,10 @@ class ReviewControllerTest {
         void getDisplayedReviews_withoutToken_returns200() {
             // ARRANGE
             List<ReviewResponse> reviews = Arrays.asList(testReviewResponse);
-            when(reviewService.getDisplayedReviews()).thenReturn(reviews);
+            when(reviewService.getDisplayedReviews(new ListWindow(null, null))).thenReturn(reviews);
 
             // ACT
-            ResponseEntity<List<ReviewResponse>> response = reviewController.getDisplayedReviews();
+            ResponseEntity<List<ReviewResponse>> response = reviewController.getDisplayedReviews(new ListWindow(null, null));
 
             // ASSERT
             assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -108,10 +107,10 @@ class ReviewControllerTest {
         @DisplayName("should return empty list when no reviews are displayed")
         void getDisplayedReviews_whenNone_returnsEmptyList() {
             // ARRANGE
-            when(reviewService.getDisplayedReviews()).thenReturn(Arrays.asList());
+            when(reviewService.getDisplayedReviews(new ListWindow(null, null))).thenReturn(Arrays.asList());
 
             // ACT
-            ResponseEntity<List<ReviewResponse>> response = reviewController.getDisplayedReviews();
+            ResponseEntity<List<ReviewResponse>> response = reviewController.getDisplayedReviews(new ListWindow(null, null));
 
             // ASSERT
             assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -128,14 +127,12 @@ class ReviewControllerTest {
         void getAllReviews_withValidAdminToken_returns200() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + validAdminToken);
-            when(jwtUtil.isValid(validAdminToken)).thenReturn(true);
-            when(jwtUtil.getRole(validAdminToken)).thenReturn("ADMIN");
 
             List<ReviewResponse> allReviews = Arrays.asList(testReviewResponse);
-            when(reviewService.getAllReviews()).thenReturn(allReviews);
+            when(reviewService.getAllReviews(new ListWindow(null, null))).thenReturn(allReviews);
 
             // ACT
-            ResponseEntity<?> response = reviewController.getAllReviews(httpRequest);
+            ResponseEntity<?> response = reviewController.getAllReviews(httpRequest, new ListWindow(null, null));
 
             // ASSERT
             assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -149,7 +146,7 @@ class ReviewControllerTest {
 
             // ACT & ASSERT
             assertThrows(RuntimeException.class, () -> {
-                reviewController.getAllReviews(httpRequest);
+                reviewController.getAllReviews(httpRequest, new ListWindow(null, null));
             });
         }
 
@@ -157,13 +154,11 @@ class ReviewControllerTest {
         @DisplayName("should return 403 when user is not admin")
         void getAllReviews_withClientToken_returns403() {
             // ARRANGE
-            when(httpRequest.getHeader("Authorization")).thenReturn("Bearer client-token");
-            when(jwtUtil.isValid("client-token")).thenReturn(true);
-            when(jwtUtil.getRole("client-token")).thenReturn("CLIENT");
+            when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + jwtUtil.generateToken(2L, "guest@example.test", "CLIENT"));
 
             // ACT & ASSERT
             RuntimeException exception = assertThrows(RuntimeException.class, () -> {
-                reviewController.getAllReviews(httpRequest);
+                reviewController.getAllReviews(httpRequest, new ListWindow(null, null));
             });
             assertTrue(exception.getMessage().contains("Admin access required"));
         }
@@ -199,8 +194,6 @@ class ReviewControllerTest {
         void approveReview_withValidAdminToken_returns200() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + validAdminToken);
-            when(jwtUtil.isValid(validAdminToken)).thenReturn(true);
-            when(jwtUtil.getRole(validAdminToken)).thenReturn("ADMIN");
 
             ReviewResponse approvedResponse = ReviewResponse.builder()
                     .id(1L)
@@ -232,9 +225,7 @@ class ReviewControllerTest {
         @DisplayName("should return 403 when client tries to approve")
         void approveReview_withClientToken_returns403() {
             // ARRANGE
-            when(httpRequest.getHeader("Authorization")).thenReturn("Bearer client-token");
-            when(jwtUtil.isValid("client-token")).thenReturn(true);
-            when(jwtUtil.getRole("client-token")).thenReturn("CLIENT");
+            when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + jwtUtil.generateToken(2L, "guest@example.test", "CLIENT"));
 
             // ACT & ASSERT
             RuntimeException exception = assertThrows(RuntimeException.class, () -> {
@@ -253,8 +244,6 @@ class ReviewControllerTest {
         void rejectReview_withValidAdminToken_returns200() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + validAdminToken);
-            when(jwtUtil.isValid(validAdminToken)).thenReturn(true);
-            when(jwtUtil.getRole(validAdminToken)).thenReturn("ADMIN");
 
             ReviewResponse rejectedResponse = ReviewResponse.builder()
                     .id(1L)
@@ -292,8 +281,6 @@ class ReviewControllerTest {
         void deleteReview_withValidAdminToken_returns204() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + validAdminToken);
-            when(jwtUtil.isValid(validAdminToken)).thenReturn(true);
-            when(jwtUtil.getRole(validAdminToken)).thenReturn("ADMIN");
             doNothing().when(reviewService).deleteReview(1L);
 
             // ACT

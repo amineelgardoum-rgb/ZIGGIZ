@@ -2,8 +2,10 @@ package com.ziggiz.backend.service;
 
 import com.ziggiz.backend.dto.BookingRequest;
 import com.ziggiz.backend.dto.BookingResponse;
+import com.ziggiz.backend.dto.ListWindow;
 import com.ziggiz.backend.model.*;
 import com.ziggiz.backend.repository.BookingRepository;
+import com.ziggiz.backend.repository.PaymentRepository;
 import com.ziggiz.backend.repository.ServiceOptionRepository;
 import com.ziggiz.backend.repository.SurfServiceRepository;
 import com.ziggiz.backend.repository.UserRepository;
@@ -12,9 +14,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Limit;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -55,12 +59,15 @@ class BookingServiceTest {
     private BookingRepository bookingRepository;
 
     @Mock
+    private PaymentRepository paymentRepository;
+
+    @Mock
     private SurfServiceRepository surfServiceRepository;
 
     @Mock
     private ServiceOptionRepository serviceOptionRepository;
 
-    @Mock
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
     private UserRepository userRepository;
 
     // @InjectMocks automatically injects our mocks into BookingService
@@ -134,11 +141,13 @@ class BookingServiceTest {
             // ARRANGE - Set up mock behavior
 
             // When repository is asked for "Surf Lessons" service, return our test service
-            when(surfServiceRepository.findForBookingByName("Surf Lessons"))
+            when(surfServiceRepository.findByName("Surf Lessons"))
                     .thenReturn(Optional.of(surfService));
 
             // When repository is asked for options of service ID 1, return our test option
             when(serviceOptionRepository.findByServiceIdAndName(1L, "2-Hour Session"))
+                    .thenReturn(Optional.of(serviceOption));
+            when(serviceOptionRepository.findForUpdateById(1L))
                     .thenReturn(Optional.of(serviceOption));
 
             // When checking if time slot exists, return false (no conflict)
@@ -192,7 +201,7 @@ class BookingServiceTest {
 
             // VERIFY - Ensure correct repository methods were called
             // This is crucial - we verify the INTERACTIONS, not just the result
-            verify(surfServiceRepository).findForBookingByName("Surf Lessons");
+            verify(surfServiceRepository).findByName("Surf Lessons");
             verify(userRepository).save(any(User.class)); // New user was created
             verify(bookingRepository).save(any(Booking.class)); // Booking was saved
         }
@@ -201,9 +210,11 @@ class BookingServiceTest {
         @DisplayName("should create booking for existing user without creating new user")
         void createBooking_forExistingUser_doesNotCreateNewUser() {
             // ARRANGE
-            when(surfServiceRepository.findForBookingByName("Surf Lessons"))
+            when(surfServiceRepository.findByName("Surf Lessons"))
                     .thenReturn(Optional.of(surfService));
             when(serviceOptionRepository.findByServiceIdAndName(1L, "2-Hour Session"))
+                    .thenReturn(Optional.of(serviceOption));
+            when(serviceOptionRepository.findForUpdateById(1L))
                     .thenReturn(Optional.of(serviceOption));
             when(bookingRepository.countBookedSlots(
                     anyLong(), any(), any(), eq(BookingStatus.CANCELLED.name())))
@@ -248,9 +259,11 @@ class BookingServiceTest {
         @DisplayName("card payment is rejected when the option is priced on request")
         void createBooking_cardWithPriceOnRequest_throwsException() {
             serviceOption.setPriceMad(null);
-            when(surfServiceRepository.findForBookingByName("Surf Lessons"))
+            when(surfServiceRepository.findByName("Surf Lessons"))
                     .thenReturn(Optional.of(surfService));
             when(serviceOptionRepository.findByServiceIdAndName(1L, "2-Hour Session"))
+                    .thenReturn(Optional.of(serviceOption));
+            when(serviceOptionRepository.findForUpdateById(1L))
                     .thenReturn(Optional.of(serviceOption));
             when(bookingRepository.countBookedSlots(
                     anyLong(), any(LocalDate.class), any(LocalTime.class), eq(BookingStatus.CANCELLED.name())))
@@ -281,7 +294,7 @@ class BookingServiceTest {
         void createBooking_whenServiceNotFound_throwsException() {
             // ARRANGE
             // Repository returns empty - service doesn't exist
-            when(surfServiceRepository.findForBookingByName("Nonexistent Service"))
+            when(surfServiceRepository.findByName("Nonexistent Service"))
                     .thenReturn(Optional.empty());
 
             BookingRequest request = BookingRequest.builder()
@@ -306,9 +319,11 @@ class BookingServiceTest {
         @DisplayName("should throw exception when time slot is already booked")
         void createBooking_whenTimeSlotAlreadyBooked_throwsException() {
             // ARRANGE
-            when(surfServiceRepository.findForBookingByName("Surf Lessons"))
+            when(surfServiceRepository.findByName("Surf Lessons"))
                     .thenReturn(Optional.of(surfService));
             when(serviceOptionRepository.findByServiceIdAndName(1L, "2-Hour Session"))
+                    .thenReturn(Optional.of(serviceOption));
+            when(serviceOptionRepository.findForUpdateById(1L))
                     .thenReturn(Optional.of(serviceOption));
 
             // Time slot conflict - another booking exists
@@ -341,9 +356,11 @@ class BookingServiceTest {
             // ARRANGE
             serviceOption.setDepartureTimes("10:00,15:00");
 
-            when(surfServiceRepository.findForBookingByName("Surf Lessons"))
+            when(surfServiceRepository.findByName("Surf Lessons"))
                     .thenReturn(Optional.of(surfService));
             when(serviceOptionRepository.findByServiceIdAndName(1L, "2-Hour Session"))
+                    .thenReturn(Optional.of(serviceOption));
+            when(serviceOptionRepository.findForUpdateById(1L))
                     .thenReturn(Optional.of(serviceOption));
 
             BookingRequest request = BookingRequest.builder()
@@ -370,9 +387,11 @@ class BookingServiceTest {
             // ARRANGE
             serviceOption.setDepartureTimes("10:00,15:00");
 
-            when(surfServiceRepository.findForBookingByName("Surf Lessons"))
+            when(surfServiceRepository.findByName("Surf Lessons"))
                     .thenReturn(Optional.of(surfService));
             when(serviceOptionRepository.findByServiceIdAndName(1L, "2-Hour Session"))
+                    .thenReturn(Optional.of(serviceOption));
+            when(serviceOptionRepository.findForUpdateById(1L))
                     .thenReturn(Optional.of(serviceOption));
             when(bookingRepository.countBookedSlots(
                     anyLong(), any(), any(), eq(BookingStatus.CANCELLED.name())))
@@ -413,10 +432,8 @@ class BookingServiceTest {
         @DisplayName("should reject a timed service without a session time")
         void createBooking_whenTimedServiceHasNoTime_throwsException() {
             // ARRANGE
-            when(surfServiceRepository.findForBookingByName("Surf Lessons"))
+            when(surfServiceRepository.findByName("Surf Lessons"))
                     .thenReturn(Optional.of(surfService));
-            when(serviceOptionRepository.findByServiceIdAndName(1L, "2-Hour Session"))
-                    .thenReturn(Optional.of(serviceOption));
 
             BookingRequest request = BookingRequest.builder()
                     .service("Surf Lessons")
@@ -440,7 +457,7 @@ class BookingServiceTest {
         @DisplayName("should handle booking without time (hostel booking)")
         void createBooking_withoutTime_savesBookingWithNullTime() {
             // ARRANGE
-            when(surfServiceRepository.findForBookingByName("Surf Hostel"))
+            when(surfServiceRepository.findByName("Surf Hostel"))
                     .thenReturn(Optional.of(hostelService));
             when(serviceOptionRepository.findByServiceIdAndName(2L, "4-Night Stay"))
                     .thenReturn(Optional.of(hostelOption));
@@ -506,10 +523,10 @@ class BookingServiceTest {
                     .status(BookingStatus.CONFIRMED)
                     .build();
 
-            when(bookingRepository.findAll()).thenReturn(Arrays.asList(booking1, booking2));
+            when(bookingRepository.findByIdGreaterThanOrderByIdAsc(0L, Limit.unlimited())).thenReturn(Arrays.asList(booking1, booking2));
 
             // ACT
-            List<BookingResponse> bookings = bookingService.getAllBookings();
+            List<BookingResponse> bookings = bookingService.getAllBookings(new ListWindow(null, null));
 
             // ASSERT
             assertEquals(2, bookings.size(), "Should return 2 bookings");
@@ -521,10 +538,10 @@ class BookingServiceTest {
         @DisplayName("should return empty list when no bookings exist")
         void getAllBookings_whenNoBookings_returnsEmptyList() {
             // ARRANGE
-            when(bookingRepository.findAll()).thenReturn(Arrays.asList());
+            when(bookingRepository.findByIdGreaterThanOrderByIdAsc(0L, Limit.unlimited())).thenReturn(Arrays.asList());
 
             // ACT
-            List<BookingResponse> bookings = bookingService.getAllBookings();
+            List<BookingResponse> bookings = bookingService.getAllBookings(new ListWindow(null, null));
 
             // ASSERT
             assertNotNull(bookings, "Should not return null");
@@ -589,7 +606,7 @@ class BookingServiceTest {
                     .status(BookingStatus.PENDING)
                     .build();
 
-            when(bookingRepository.findById(1L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findForUpdateById(1L)).thenReturn(Optional.of(booking));
             when(bookingRepository.save(any(Booking.class))).thenReturn(booking);
 
             // ACT
@@ -609,14 +626,14 @@ class BookingServiceTest {
         @DisplayName("should delete booking by id")
         void deleteBooking_whenExists_deletesSuccessfully() {
             // ARRANGE
-            // No setup needed - delete just calls repository
+            Booking booking = Booking.builder().id(1L).build();
+            when(bookingRepository.findForUpdateById(1L)).thenReturn(Optional.of(booking));
 
             // ACT
             bookingService.deleteBooking(1L);
 
             // ASSERT
-            // Verify that deleteById was called exactly once
-            verify(bookingRepository, times(1)).deleteById(1L);
+            verify(bookingRepository).delete(booking);
         }
     }
 }

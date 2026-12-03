@@ -1,17 +1,22 @@
 package com.ziggiz.backend.config;
 
 import com.ziggiz.backend.payment.PaymentException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -21,20 +26,26 @@ public class GlobalExceptionHandler {
                 .body(Map.of("ok", false, "error", ex.getMessage()));
     }
 
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleStatus(ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatusCode())
+                .body(Map.of("ok", false, "error", ex.getReason() == null ? "Request failed" : ex.getReason()));
+    }
+
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<Map<String, Object>> handleMalformedRequest() {
+        return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Invalid request"));
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, java.time.format.DateTimeParseException.class})
+    public ResponseEntity<Map<String, Object>> handleInvalidRequest(RuntimeException ex) {
+        return ResponseEntity.badRequest()
+                .body(Map.of("ok", false, "error", ex.getMessage() == null ? "Invalid request" : ex.getMessage()));
+    }
+
     @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<Map<String, Object>> handleRuntimeException(RuntimeException ex) {
-        String message = ex.getMessage();
-        if ("Unauthorized".equals(message)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("ok", false, "error", "Unauthorized"));
-        }
-        if ("Admin access required".equals(message)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("ok", false, "error", "Admin access required"));
-        }
-        if (ex instanceof IllegalArgumentException || ex instanceof java.time.format.DateTimeParseException) {
-            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "Invalid request".equals(message) || message == null ? "Invalid request" : message));
-        }
+    public ResponseEntity<Map<String, Object>> handleUnexpected(RuntimeException ex) {
+        log.error("Unhandled request failure", ex);
         return ResponseEntity.internalServerError().body(Map.of("ok", false, "error", "Unable to complete the request"));
     }
 
@@ -50,9 +61,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
         String message = "A constraint was violated. Please check your input.";
-        if (ex.getMessage() != null && ex.getMessage().contains("UK_")) {
-            message = "An account with this email already exists.";
-        }
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("ok", false, "error", message));
     }

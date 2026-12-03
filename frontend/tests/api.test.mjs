@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
 let lastRequest = null;
+let bookingToken;
 
 function send(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -21,6 +22,7 @@ const server = createServer((req, res) => {
     } catch {
       body = raw;
     }
+    bookingToken = req.headers['x-booking-token'];
     lastRequest = { method: req.method, url: req.url, body };
 
     if (req.method === 'POST' && req.url === '/api/bookings') {
@@ -32,7 +34,7 @@ const server = createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/api/services') {
       return send(res, 200, [{ name: 'Excursions', options: [] }]);
     }
-    if (req.method === 'GET' && req.url === '/api/reviews') {
+    if (req.method === 'GET' && req.url === '/api/reviews?after=0&limit=12') {
       return send(res, 200, []);
     }
     if (req.method === 'GET' && req.url === '/api/payments/availability') {
@@ -41,7 +43,7 @@ const server = createServer((req, res) => {
     if (req.method === 'POST' && req.url === '/api/payments/bookings/7/initiate') {
       return send(res, 200, { tokenId: 'token-1' });
     }
-    if (req.method === 'GET' && req.url.startsWith('/api/payments/bookings/7?')) {
+    if (req.method === 'GET' && req.url === '/api/payments/bookings/7') {
       return send(res, 200, { status: 'PAID' });
     }
     return send(res, 400, { error: 'bad request' });
@@ -92,9 +94,13 @@ test('read endpoints and payment helpers target the documented URLs', async () =
   assert.equal(initiate.tokenId, 'token-1');
   assert.deepEqual(lastRequest.body, { email: 'alex@example.com' });
 
-  const status = await api.getPaymentStatus(7, 'alex+pay@example.com');
+  await api.initiatePayment(7, 'alex@example.com', 'guest-token');
+  assert.equal(bookingToken, 'guest-token');
+  const status = await api.getPaymentStatus(7, 'guest-token');
+  assert.equal(bookingToken, 'guest-token');
+  assert.equal(lastRequest.url, '/api/payments/bookings/7');
+
   assert.equal(status.status, 'PAID');
-  assert.equal(lastRequest.url, '/api/payments/bookings/7?email=alex%2Bpay%40example.com');
 });
 
 test('submitReview sends the moderation payload', async () => {
@@ -115,7 +121,7 @@ test('submitReview sends the moderation payload', async () => {
 });
 
 test('HTTP errors become ApiError with the server message and status', async () => {
-  await assert.rejects(api.getPaymentStatus(999, 'nobody@example.com'), (err) => {
+  await assert.rejects(api.getPaymentStatus(999, 'guest-token'), (err) => {
     assert.equal(err.name, 'ApiError');
     assert.equal(err.code, 'http');
     assert.equal(err.status, 400);

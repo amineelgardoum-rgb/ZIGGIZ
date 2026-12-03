@@ -1,6 +1,7 @@
 package com.ziggiz.backend.controller;
 
 import com.ziggiz.backend.config.JwtUtil;
+import com.ziggiz.backend.config.LoginAttemptService;
 import com.ziggiz.backend.dto.AuthRequest;
 import com.ziggiz.backend.dto.AuthResponse;
 import com.ziggiz.backend.model.Role;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import jakarta.servlet.http.HttpServletRequest;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -23,6 +25,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -36,6 +39,12 @@ class AuthControllerTest {
 
     @Mock
     private JwtUtil jwtUtil;
+
+    @Mock
+    private LoginAttemptService loginAttemptService;
+
+    @Mock
+    private HttpServletRequest httpRequest;
 
     @InjectMocks
     private AuthController authController;
@@ -60,7 +69,7 @@ class AuthControllerTest {
         when(jwtUtil.generateToken(9L, "admin@ziggiz.com", "ADMIN")).thenReturn("jwt-token");
 
         ResponseEntity<Map<String, Object>> response =
-                authController.login(new AuthRequest("admin@ziggiz.com", PASSWORD));
+                authController.login(new AuthRequest("admin@ziggiz.com", PASSWORD), httpRequest);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(Boolean.TRUE, response.getBody().get("ok"));
@@ -76,11 +85,39 @@ class AuthControllerTest {
         when(userRepository.findByEmail("admin@ziggiz.com")).thenReturn(Optional.of(admin));
 
         ResponseEntity<Map<String, Object>> response =
-                authController.login(new AuthRequest("admin@ziggiz.com", "wrong-password"));
+                authController.login(new AuthRequest("admin@ziggiz.com", "wrong-password"), httpRequest);
 
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         assertEquals(Boolean.FALSE, response.getBody().get("ok"));
+        verify(loginAttemptService).loginFailed("unknown");
         verifyNoInteractions(jwtUtil);
+    }
+
+    @Test
+    @DisplayName("an email is normalized before the lookup")
+    void login_whenEmailHasDifferentCase_normalizesEmail() {
+        when(userRepository.findByEmail("admin@ziggiz.com")).thenReturn(Optional.of(admin));
+        when(jwtUtil.generateToken(9L, "admin@ziggiz.com", "ADMIN")).thenReturn("jwt-token");
+
+        ResponseEntity<Map<String, Object>> response =
+                authController.login(new AuthRequest("  ADMIN@ZIGGIZ.COM ", PASSWORD), httpRequest);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(loginAttemptService).loginSucceeded("unknown");
+    }
+
+    @Test
+    @DisplayName("too many failures are rejected with 429 before touching the database")
+    void login_whenClientIsBlocked_returnsTooManyRequests() {
+        when(loginAttemptService.isBlocked("unknown")).thenReturn(true);
+        when(loginAttemptService.retryAfterSeconds("unknown")).thenReturn(120L);
+
+        ResponseEntity<Map<String, Object>> response =
+                authController.login(new AuthRequest("admin@ziggiz.com", PASSWORD), httpRequest);
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, response.getStatusCode());
+        assertEquals("120", response.getHeaders().getFirst("Retry-After"));
+        verifyNoInteractions(userRepository, jwtUtil);
     }
 
     @Test
@@ -90,7 +127,7 @@ class AuthControllerTest {
         when(userRepository.findByEmail("admin@ziggiz.com")).thenReturn(Optional.of(admin));
 
         ResponseEntity<Map<String, Object>> response =
-                authController.login(new AuthRequest("admin@ziggiz.com", PASSWORD));
+                authController.login(new AuthRequest("admin@ziggiz.com", PASSWORD), httpRequest);
 
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         verifyNoInteractions(jwtUtil);
@@ -103,7 +140,7 @@ class AuthControllerTest {
         when(userRepository.findByEmail("admin@ziggiz.com")).thenReturn(Optional.of(admin));
 
         ResponseEntity<Map<String, Object>> response =
-                authController.login(new AuthRequest("admin@ziggiz.com", PASSWORD));
+                authController.login(new AuthRequest("admin@ziggiz.com", PASSWORD), httpRequest);
 
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         assertFalse((Boolean) response.getBody().get("ok"));
@@ -116,7 +153,7 @@ class AuthControllerTest {
         when(userRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
 
         ResponseEntity<Map<String, Object>> response =
-                authController.login(new AuthRequest("nobody@example.com", PASSWORD));
+                authController.login(new AuthRequest("nobody@example.com", PASSWORD), httpRequest);
 
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         assertTrue(response.getBody().containsKey("error"));

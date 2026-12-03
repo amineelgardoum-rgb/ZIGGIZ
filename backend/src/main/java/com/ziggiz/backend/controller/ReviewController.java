@@ -1,6 +1,7 @@
 package com.ziggiz.backend.controller;
 
 import com.ziggiz.backend.config.JwtUtil;
+import com.ziggiz.backend.dto.ListWindow;
 import com.ziggiz.backend.dto.ReviewRequest;
 import com.ziggiz.backend.dto.ReviewResponse;
 import com.ziggiz.backend.service.ReviewService;
@@ -23,14 +24,14 @@ public class ReviewController {
     private final JwtUtil jwtUtil;
 
     @GetMapping
-    public ResponseEntity<List<ReviewResponse>> getDisplayedReviews() {
-        return ResponseEntity.ok(reviewService.getDisplayedReviews());
+    public ResponseEntity<List<ReviewResponse>> getDisplayedReviews(@Valid @ModelAttribute ListWindow window) {
+        return ResponseEntity.ok(reviewService.getDisplayedReviews(window));
     }
 
     @GetMapping("/all")
-    public ResponseEntity<?> getAllReviews(HttpServletRequest request) {
-        requireAdmin(request);
-        return ResponseEntity.ok(reviewService.getAllReviews());
+    public ResponseEntity<?> getAllReviews(HttpServletRequest request, @Valid @ModelAttribute ListWindow window) {
+        jwtUtil.requireAdmin(request.getHeader("Authorization"));
+        return ResponseEntity.ok(reviewService.getAllReviews(window));
     }
 
     @PostMapping
@@ -42,34 +43,20 @@ public class ReviewController {
 
     @PatchMapping("/{id}/approve")
     public ResponseEntity<?> approveReview(@PathVariable Long id, HttpServletRequest request) {
-        requireAdmin(request);
+        jwtUtil.requireAdmin(request.getHeader("Authorization"));
         return ResponseEntity.ok(reviewService.approveReview(id));
     }
 
     @PatchMapping("/{id}/reject")
     public ResponseEntity<?> rejectReview(@PathVariable Long id, HttpServletRequest request) {
-        requireAdmin(request);
+        jwtUtil.requireAdmin(request.getHeader("Authorization"));
         return ResponseEntity.ok(reviewService.rejectReview(id));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteReview(@PathVariable Long id, HttpServletRequest request) {
-        requireAdmin(request);
+        jwtUtil.requireAdmin(request.getHeader("Authorization"));
         reviewService.deleteReview(id);
         return ResponseEntity.noContent().build();
-    }
-
-    private void requireAdmin(HttpServletRequest request) {
-        String authHeader = request.getHeader("Authorization");
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            throw new RuntimeException("Unauthorized");
-        }
-        String token = authHeader.substring(7);
-        if (!jwtUtil.isValid(token)) {
-            throw new RuntimeException("Unauthorized");
-        }
-        if (!"ADMIN".equals(jwtUtil.getRole(token))) {
-            throw new RuntimeException("Admin access required");
-        }
     }
 }

@@ -1,159 +1,192 @@
-import { useRef } from 'react';
-import { Link } from 'react-router-dom';
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
-import { ArrowRight, Compass } from 'lucide-react';
-import Header from './Header';
-import SurfScene from './SurfScene';
-import { scrollToId } from '../hooks/useLenis';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, CalendarDays, Check, ChevronDown, Compass, Users } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
-const EASE = [0.16, 1, 0.3, 1];
+function todayISO() {
+  const now = new Date();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${m}-${d}`;
+}
 
-export default function Hero({ onOpenMenu }) {
+const EXPERIENCES = [
+  { id: 'retreat', key: 'retreat' },
+  { id: 'trips', key: 'trips' },
+  { id: 'lessons', key: 'lessons' },
+  { id: 'hostel', key: 'hostel' },
+];
+
+export default function Hero() {
   const { t } = useI18n();
-  const wrapperRef = useRef(null);
-  const reduceMotion = useReducedMotion();
+  const p = t.place.hero;
+  const s = p.search;
+  const navigate = useNavigate();
+  const [experience, setExperience] = useState('retreat');
+  const [date, setDate] = useState('');
+  const [guests, setGuests] = useState('2');
 
-  const { scrollYProgress } = useScroll({
-    target: wrapperRef,
-    offset: ['start start', 'end end'],
-  });
-
-  const scrollCueOpacity = useTransform(scrollYProgress, [0, 0.05], [1, 0]);
-  const panelY = useTransform(scrollYProgress, [0, 0.4], [0, -22]);
+  const search = (e) => {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    if (experience === 'retreat') params.set('category', 'retreat');
+    if (experience === 'trips') params.set('service', 'Excursions');
+    if (experience === 'lessons') params.set('service', 'Surf Lessons');
+    if (experience === 'hostel') params.set('service', 'Surf Hostel');
+    if (date) params.set('date', date);
+    if (guests) params.set('people', guests);
+    navigate(`/reservation?${params.toString()}`);
+  };
 
   return (
-    <div ref={wrapperRef} className="relative h-[190vh]">
-      <section
-        className="sticky top-0 isolate flex flex-col overflow-hidden rounded-[2rem] bg-ocean-deep text-foam"
-        style={{ height: 'calc(100svh - 1.5rem)', minHeight: '38rem' }}
-      >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-          <div className="animate-aurora absolute top-0 start-0 h-96 w-96 rounded-full bg-sun/25 blur-[70px]" />
-          <div className="animate-aurora absolute top-40 end-0 h-96 w-96 rounded-full bg-ocean-light/30 blur-[90px]" />
-          <div className="animate-aurora absolute bottom-0 start-0 h-80 w-80 rounded-full bg-cobalt/40 blur-[100px]" />
-        </div>
+    <section id="top" aria-label={p.eyebrow} className="relative isolate overflow-hidden bg-ocean-deep">
+      <img
+        src="/images/background/taghazout.jpg"
+        alt={p.imageAlt}
+        fetchPriority="high"
+        decoding="async"
+        className="hero-image animate-hero-photo absolute inset-0 -z-20 h-full w-full object-cover object-[50%_58%]"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-gradient-to-b from-ocean-deep/80 via-ocean-deep/35 to-ocean-deep/90"
+      />
+      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-ocean-deep/15" />
 
-        <SurfScene progress={scrollYProgress} />
+      <div className="wrap flex min-h-[100svh] flex-col items-center justify-center pb-10 pt-28 text-center text-foam sm:pb-16 sm:pt-36">
+        <p className="u-label u-label-light animate-hero-fade" style={{ animationDelay: '200ms' }}>
+          {p.eyebrow}
+        </p>
 
-        <Header onOpenMenu={onOpenMenu} />
+        <h1 className="hero-copy mt-5 max-w-5xl font-display text-[clamp(2.5rem,7.2vw,5.75rem)] font-extrabold uppercase leading-[0.94] tracking-[-0.035em]">
+          <span className="clip-line">
+            <span className="animate-hero-line block" style={{ animationDelay: '300ms' }}>
+              {p.titleA}
+            </span>
+          </span>
+          <span className="clip-line">
+            <span className="animate-hero-line block text-sun" style={{ animationDelay: '400ms' }}>
+              {p.titleB}
+            </span>
+          </span>
+        </h1>
 
-        <div className="relative z-10 flex flex-1 flex-col justify-end px-6 pb-8 sm:px-10 sm:pb-12">
-          <div className="grid items-end gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
-            <div>
-              <motion.div
-                aria-hidden="true"
-                initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 1.8, ease: EASE, delay: 0.6 }}
-                className="-z-10 absolute -top-24 start-0 h-80 w-80 rounded-full bg-sun/20 blur-[80px]"
-              />
-              <motion.p
-                initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, ease: EASE, delay: 0.25 }}
-                className="flex items-center gap-3 text-[0.65rem] font-bold uppercase tracking-[0.28em] text-sun"
-              >
-                <span className="h-px w-8 bg-sun/70" aria-hidden="true" />
-                {t.hero.eyebrow}
-              </motion.p>
-
-              <h1 className="mt-4 max-w-4xl font-display text-[clamp(3.1rem,8vw,7.2rem)] font-medium leading-[0.88] tracking-[-0.045em] text-balance">
-                {t.hero.titleLines.map((line, index) => (
-                  <span className="clip-line block" key={line}>
-                    <motion.span
-                      className={`block ${index === 1 ? 'italic text-sun' : 'text-foam'}`}
-                      initial={reduceMotion ? false : { y: '115%', opacity: 0 }}
-                      animate={{ y: '0%', opacity: 1 }}
-                      transition={{ duration: 1, ease: EASE, delay: 0.35 + index * 0.1 }}
-                    >
-                      {line}
-                    </motion.span>
-                  </span>
-                ))}
-              </h1>
-
-              <motion.div
-                initial={reduceMotion ? false : { opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8, ease: EASE, delay: 0.65 }}
-                className="mt-8 flex w-full max-w-sm flex-col gap-3 sm:max-w-none sm:flex-row sm:items-center"
-              >
-                <Link
-                  to="/reservation"
-                  className="group inline-flex items-center justify-center gap-2 rounded-full bg-sun px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-ocean-deep transition-colors hover:bg-foam"
-                >
-                  {t.hero.bookSession}
-                  <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1" />
-                </Link>
-                <button
-                  onClick={() => scrollToId('lessons')}
-                  className="rounded-full border border-foam/35 bg-foam/5 px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-foam backdrop-blur transition-colors hover:bg-foam/15"
-                >
-                  {t.hero.exploreTrips}
-                </button>
-              </motion.div>
-            </div>
-
-            <motion.aside
-              style={reduceMotion ? undefined : { y: panelY }}
-              initial={reduceMotion ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.9, ease: EASE, delay: 0.55 }}
-              className="postcard w-full max-w-sm justify-self-end bg-foam/95 p-5 text-ink backdrop-blur sm:p-6"
-            >
-              <div className="flex items-start justify-between gap-4 border-b border-hairline pb-4">
-                <div>
-                  <p className="text-[0.6rem] font-bold uppercase tracking-[0.24em] text-ocean">
-                    {t.hero.conditionsLabel}
-                  </p>
-                  <p className="mt-1 font-display text-2xl font-medium tracking-tight">
-                    Agadir · 30°25′N
-                  </p>
-                </div>
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sand text-clay">
-                  <Compass className="size-5" aria-hidden="true" />
-                </span>
-              </div>
-
-              <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4">
-                {t.hero.conditions.map((condition) => (
-                  <div key={condition.label}>
-                    <dt className="text-[0.6rem] font-bold uppercase tracking-[0.2em] text-ink-soft">
-                      {condition.label}
-                    </dt>
-                    <dd className="mt-1 font-display text-lg font-medium text-ink">
-                      {condition.value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-
-              <p className="mt-5 border-t border-hairline pt-3 text-[0.6rem] font-semibold uppercase tracking-[0.18em] text-ink-soft">
-                Taghazout · Anchor Point · Panorama
-              </p>
-            </motion.aside>
-          </div>
-        </div>
-
-        <motion.div
-          style={{ opacity: scrollCueOpacity }}
-          className="pointer-events-none absolute bottom-7 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-2 lg:flex"
+        <p
+          className="animate-hero-fade mx-auto mt-5 max-w-2xl text-base leading-relaxed text-foam/85 sm:mt-6 sm:text-lg"
+          style={{ animationDelay: '520ms' }}
         >
-          <span className="text-[0.6rem] uppercase tracking-[0.3em] text-foam/70">{t.hero.scroll}</span>
-          <motion.span
-            animate={reduceMotion ? undefined : { y: [0, 6, 0] }}
-            transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
-            className="text-sm text-foam/70"
-          >
-            &darr;
-          </motion.span>
-        </motion.div>
+          {p.lead}
+        </p>
 
-        <div className="absolute inset-x-0 bottom-0 z-20 h-0.5 bg-foam/15">
-          <motion.div className="h-full origin-left bg-sun rtl:origin-right" style={{ scaleX: scrollYProgress }} />
+        <div
+          className="animate-hero-fade mt-8 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row"
+          style={{ animationDelay: '620ms' }}
+        >
+          <Link to="/reservation" className="btn btn-accent w-full sm:w-auto">
+            {p.cta}
+            <span aria-hidden="true" className="btn-arrow">
+              &rarr;
+            </span>
+          </Link>
+          <a href="#trips" className="btn btn-glass w-full sm:w-auto">
+            {p.secondaryCta}
+          </a>
         </div>
-      </section>
-    </div>
+
+        <form
+          onSubmit={search}
+          aria-label={s.submit}
+          className="animate-hero-fade mt-7 w-full max-w-4xl rounded-2xl border border-white/60 bg-white/95 p-2 text-start shadow-[0_30px_80px_-30px_rgba(4,20,32,0.9)] backdrop-blur-md sm:mt-9"
+          style={{ animationDelay: '720ms' }}
+        >
+          <div className="grid gap-1 sm:grid-cols-[1.15fr_1fr_0.8fr_auto] sm:items-stretch">
+            <label className="flex min-w-0 items-center gap-3 rounded-xl px-4 py-2.5 transition-colors focus-within:bg-sand-deep/70 sm:py-3">
+              <Compass className="size-4 shrink-0 text-coral" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[0.6rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+                  {s.experience}
+                </span>
+                <span className="relative mt-0.5 block">
+                  <select
+                    value={experience}
+                    onChange={(e) => setExperience(e.target.value)}
+                    className="w-full appearance-none bg-transparent pe-5 text-sm font-medium text-ink outline-none"
+                  >
+                    {EXPERIENCES.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {s[item.key]}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute end-0 top-1/2 size-3.5 -translate-y-1/2 text-ink-soft"
+                    aria-hidden="true"
+                  />
+                </span>
+              </span>
+            </label>
+
+            <label className="flex min-w-0 items-center gap-3 rounded-xl px-4 py-2.5 transition-colors focus-within:bg-sand-deep/70 sm:py-3">
+              <CalendarDays className="size-4 shrink-0 text-coral" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[0.6rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+                  {s.date}
+                </span>
+                <input
+                  type="date"
+                  value={date}
+                  min={todayISO()}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="mt-0.5 w-full min-w-0 bg-transparent text-sm font-medium text-ink outline-none [color-scheme:light]"
+                />
+              </span>
+            </label>
+
+            <label className="flex min-w-0 items-center gap-3 rounded-xl px-4 py-2.5 transition-colors focus-within:bg-sand-deep/70 sm:py-3">
+              <Users className="size-4 shrink-0 text-coral" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[0.6rem] font-semibold uppercase tracking-[0.16em] text-ink-soft">
+                  {s.guests}
+                </span>
+                <span className="relative mt-0.5 block">
+                  <select
+                    value={guests}
+                    onChange={(e) => setGuests(e.target.value)}
+                    className="w-full appearance-none bg-transparent pe-5 text-sm font-medium text-ink outline-none"
+                  >
+                    {Array.from({ length: 8 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={String(n)}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute end-0 top-1/2 size-3.5 -translate-y-1/2 text-ink-soft"
+                    aria-hidden="true"
+                  />
+                </span>
+              </span>
+            </label>
+
+            <button type="submit" className="btn btn-accent w-full rounded-xl !px-6 sm:w-auto">
+              {s.submit}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </form>
+
+        <ul
+          className="animate-hero-fade mt-6 hidden flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[0.7rem] font-medium uppercase tracking-[0.14em] text-foam/75 sm:flex"
+          style={{ animationDelay: '820ms' }}
+        >
+          {p.badges.map((badge) => (
+            <li key={badge} className="flex items-center gap-2">
+              <Check className="size-3.5 text-sun" aria-hidden="true" />
+              {badge}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }

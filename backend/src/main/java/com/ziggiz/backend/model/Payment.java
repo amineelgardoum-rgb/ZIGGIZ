@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(
         name = "payments",
+        indexes = @Index(name = "ix_payment_transaction", columnList = "provider_transaction_id"),
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_payments_booking",
                 columnNames = "booking_id"
@@ -55,6 +56,7 @@ public class Payment {
     @Builder.Default
     private String provider = "youcanpay";
 
+    @Column(name = "provider_transaction_id")
     private String providerTransactionId;
 
     private String providerTokenId;

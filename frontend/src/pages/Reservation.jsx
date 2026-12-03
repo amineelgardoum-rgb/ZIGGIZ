@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { AlertCircle, ArrowLeft, Banknote, Check, CreditCard, Loader2 } from 'lucide-react';
+import { Banknote, CreditCard, Loader2 } from 'lucide-react';
 import Logo from '../components/Logo';
 import LanguageSwitcher from '../components/LanguageSwitcher';
-import { Eyebrow } from '../components/UI';
-import { StackedLines } from '../components/RevealText';
 import { useI18n } from '../i18n/I18nContext';
 import { getLenis } from '../hooks/useLenis';
-import { submitReservation, fetchServices, initiatePayment, getPaymentAvailability, getPaymentStatus } from '../lib/api';
+import { submitReservation, fetchServices, initiatePayment, chooseCash, getPaymentAvailability, getPaymentStatus } from '../lib/api';
 import { validateReservation, MAX_PEOPLE } from '../lib/validate';
 import PaymentForm from '../components/PaymentForm';
 
@@ -89,6 +86,7 @@ export default function Reservation() {
   const [params] = useSearchParams();
   const [services, setServices] = useState(FALLBACK_ENTRIES);
   const requestedService = params.get('service');
+  const requestedDate = params.get('date') || '';
 
   const [selection, setSelection] = useState(() => {
     if (params.get('category') === 'retreat') {
@@ -106,7 +104,12 @@ export default function Reservation() {
   const [submitError, setSubmitError] = useState(null);
   const [serverMessage, setServerMessage] = useState(null);
   const [firstName, setFirstName] = useState('');
-  const [people, setPeople] = useState('1');
+  const [people, setPeople] = useState(() => {
+    const requested = Number.parseInt(params.get('people') || '', 10);
+    return Number.isFinite(requested) && requested >= 1 && requested <= MAX_PEOPLE
+      ? String(requested)
+      : '1';
+  });
   const [selectedTime, setSelectedTime] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('card');
   const [paymentData, setPaymentData] = useState(null);
@@ -217,7 +220,8 @@ export default function Reservation() {
     setOutcome(null);
     try {
       const { booking: created } = await submitReservation(payload);
-      setBooking({ id: created.id, email: payload.email });
+      const checkout = { id: created.id, email: payload.email, accessToken: created.paymentAccessToken };
+      setBooking(checkout);
 
       if (effectivePaymentMethod === 'arrival') {
         setOutcome('arrival');
@@ -228,8 +232,8 @@ export default function Reservation() {
       try {
         // Try to initiate payment. If it fails (e.g. priced on request),
         // we still show the success message for the booking.
-        const payment = await initiatePayment(created.id, payload.email);
-        try { sessionStorage.setItem('ziggiz-payment', JSON.stringify({ id: created.id, email: payload.email })); } catch { /* Storage can be disabled. */ }
+        const payment = await initiatePayment(checkout.id, checkout.email, checkout.accessToken);
+        try { sessionStorage.setItem('ziggiz-payment', JSON.stringify(checkout)); } catch { /* Storage can be disabled. */ }
         setPaymentData(payment);
         setStatus('payment');
       } catch (payErr) {
@@ -247,7 +251,7 @@ export default function Reservation() {
   // Never trust the browser result: YouCan Pay's signed webhook is what moves
   // the payment to PAID and the booking to CONFIRMED, so poll the backend.
   const confirmPayment = useCallback(async (booking) => {
-    if (!booking?.id || !booking?.email) {
+    if (!booking?.id || !booking?.accessToken) {
       setOutcome('pending-confirmation');
       setStatus('done');
       return;
@@ -258,16 +262,21 @@ export default function Reservation() {
 
     while (mountedRef.current && Date.now() - startedAt < PAYMENT_POLL_TIMEOUT_MS) {
       try {
-        const payment = await getPaymentStatus(booking.id, booking.email);
+        const payment = await getPaymentStatus(booking.id, booking.accessToken);
         if (!mountedRef.current) return;
 
         if (payment?.status === 'PAID') {
           try { sessionStorage.removeItem('ziggiz-payment'); } catch { /* Storage can be disabled. */ }
-          setOutcome('paid');
+          setOutcome(payment.bookingStatus === 'CANCELLED' ? 'paid-cancelled' : 'paid');
           setStatus('done');
           return;
         }
-        if (payment?.status === 'FAILED' || payment?.status === 'REFUNDED') {
+        if (payment?.status === 'REFUNDED' || payment?.bookingStatus === 'CANCELLED') {
+          setOutcome('cancelled');
+          setStatus('done');
+          return;
+        }
+        if (payment?.status === 'FAILED') {
           setPaymentFailure(payment?.failureReason || null);
           setOutcome('failed');
           setStatus('failed');
@@ -303,7 +312,7 @@ export default function Reservation() {
     setPaymentFailure(null);
     setOutcome(null);
     try {
-      const payment = await initiatePayment(booking.id, booking.email);
+      const payment = await initiatePayment(booking.id, booking.email, booking.accessToken);
       setPaymentData(payment);
       setStatus('payment');
     } catch (payErr) {
@@ -313,21 +322,36 @@ export default function Reservation() {
     }
   };
 
-  const handlePayOnArrival = () => {
-    setPaymentFailure(null);
-    setOutcome('arrival');
-    setStatus('done');
+  const handlePayOnArrival = async () => {
+    if (!booking) return;
+    setPaymentData(null);
+    setStatus('retrying');
+    try {
+      await chooseCash(booking.id, booking.email, booking.accessToken);
+      try { sessionStorage.removeItem('ziggiz-payment'); } catch { /* Storage can be disabled. */ }
+      setPaymentFailure(null);
+      setOutcome('arrival');
+      setStatus('done');
+    } catch (err) {
+      if (err.status === 409) {
+        await confirmPayment(booking);
+      } else {
+        setPaymentFailure(err.message);
+        setOutcome('failed');
+        setStatus('failed');
+      }
+    }
   };
 
   const r = t.reservation;
   const isSummary = !['idle', 'sending', 'retrying'].includes(status);
-  const doneTitle = outcome === 'pending-confirmation' ? r.paymentUnverifiedTitle : outcome === 'paid'
+  const doneTitle = outcome === 'cancelled' ? r.cancelledTitle : outcome === 'paid-cancelled' ? r.paidCancelledTitle : outcome === 'pending-confirmation' ? r.paymentUnverifiedTitle : outcome === 'paid'
       ? r.paymentPaidTitle || 'Payment confirmed'
       : outcome === 'failed'
         ? r.paymentFailedTitle || 'Payment failed'
         : r.doneTitle;
 
-  const doneBody = outcome === 'paid'
+  const doneBody = outcome === 'cancelled' ? r.cancelledBody : outcome === 'paid-cancelled' ? r.paidCancelledBody : outcome === 'paid'
       ? r.paymentPaidBody || 'Your booking is confirmed — we look forward to seeing you!'
       : outcome === 'arrival'
         ? r.arrivalNote || 'Your spot is reserved. Please pay in cash when you arrive.'
@@ -340,86 +364,71 @@ export default function Reservation() {
   const asideHeading = isSummary ? [summaryTitle] : r.titleLines;
 
   return (
-    <div className="min-h-svh bg-sand p-2 sm:p-3">
-      <div className="relative isolate min-h-[calc(100svh-1rem)] overflow-hidden rounded-[2rem] bg-sand-deep">
-        <div className="grid lg:grid-cols-[0.82fr_1.18fr]">
-          <aside className="relative flex min-h-[27rem] flex-col justify-between overflow-hidden bg-ocean-deep p-6 text-foam sm:p-10 lg:min-h-[calc(100svh-1.5rem)]">
-            <div className="absolute inset-0 -z-10">
-              <img
-                src="/images/background/taghazout.jpg"
-                alt=""
-                className="h-full w-full object-cover"
-                loading="lazy"
-                decoding="async"
-              />
-              <div className="absolute inset-0 bg-gradient-to-b from-ocean-deep/90 via-ocean-deep/55 to-ocean-deep/90" />
-            </div>
-
-            <header className="relative flex items-center justify-between gap-3">
-              <Link
-                to="/"
-                className="flex items-center gap-2 rounded-full border border-foam/20 bg-foam/10 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-foam backdrop-blur transition-colors hover:bg-foam/20"
-              >
-                <ArrowLeft className="size-4 rtl:-scale-x-100" />
-                {r.back}
-              </Link>
-              <div className="flex items-center gap-3">
-                <LanguageSwitcher />
-                <div className="hidden sm:block">
-                  <Logo />
-                </div>
+    <div className="min-h-svh bg-sand">
+      <div className="grid lg:grid-cols-[0.82fr_1.18fr]">
+        <aside className="flex flex-col justify-between border-b border-hairline bg-sand-deep p-6 sm:p-10 lg:sticky lg:top-0 lg:h-svh lg:border-b-0 lg:border-e lg:p-12">
+          <header className="flex items-center justify-between gap-3">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 text-sm font-medium text-ink transition-opacity hover:opacity-65"
+            >
+              <span aria-hidden="true">&larr;</span>
+              {r.back}
+            </Link>
+            <div className="flex items-center gap-3">
+              <LanguageSwitcher />
+              <div className="hidden sm:block">
+                <Logo light={false} />
               </div>
-            </header>
-
-            <div className="relative mt-16 max-w-md lg:mt-0">
-              <Eyebrow tone="light">{r.asideEyebrow}</Eyebrow>
-              <StackedLines
-                as="h1"
-                lines={asideHeading}
-                className="mt-4 font-display text-5xl font-medium leading-[0.95] tracking-tight text-foam sm:text-6xl"
-              />
-              <p className="mt-5 max-w-sm text-sm leading-relaxed text-foam/70">{r.asideBody}</p>
-              <ul className="mt-8 grid gap-3">
-                {r.asidePoints.map((point) => (
-                  <li key={point} className="flex items-start gap-3 text-sm text-foam/85">
-                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-sun/20 text-sun">
-                      <Check className="size-3" />
-                    </span>
-                    {point}
-                  </li>
-                ))}
-              </ul>
             </div>
+          </header>
 
-            <div className="relative mt-12 flex items-end justify-between gap-4 border-t border-foam/15 pt-5">
-              <p className="font-display text-2xl italic text-sun/90">{r.asideTitle}</p>
-              <p className="text-end text-[0.6rem] font-semibold uppercase leading-relaxed tracking-[0.2em] text-foam/50">
-                30°25′N
-                <br />
-                9°36′W
-              </p>
-            </div>
-          </aside>
-
-          <main className="bg-sand px-4 py-8 sm:px-8 sm:py-12 lg:px-12">
-            <div className="mx-auto w-full max-w-2xl">
-              <div className="mb-6 flex items-center justify-between gap-4">
-                <Eyebrow>{r.eyebrow}</Eyebrow>
-                <span className="text-[0.6rem] font-semibold uppercase tracking-[0.18em] text-ink-soft">
-                  Ziggiz · Taghazout
+          <div className="mt-10 max-w-md lg:mt-0">
+            <p className="u-label">{r.asideEyebrow}</p>
+            <h1 className={`mt-3 text-ink ${isSummary ? 'type-h2' : 'type-h1'}`}>
+              {asideHeading.map((line) => (
+                <span className="block" key={line}>
+                  {line}
                 </span>
-              </div>
+              ))}
+            </h1>
+            <p className="body-copy mt-5 max-w-sm">{r.asideBody}</p>
+            <ul className="mt-8 hidden space-y-3 border-t border-hairline pt-6 lg:block">
+              {r.asidePoints.map((point) => (
+                <li key={point} className="flex items-start gap-3 text-sm text-ink-soft">
+                  <span aria-hidden="true" className="mt-2.5 h-px w-4 shrink-0 bg-ink/35" />
+                  {point}
+                </li>
+              ))}
+            </ul>
+          </div>
 
-              {status === 'idle' || status === 'sending' ? (
-                <motion.form
-                  onSubmit={handleSubmit}
-                  onChange={(e) => clearFieldError(e.target.name)}
-                  noValidate
-                  initial={{ opacity: 0, y: 24 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ type: 'spring', stiffness: 200, damping: 26, delay: 0.15 }}
-                  className="flex flex-col gap-4 rounded-[1.5rem] border border-hairline bg-foam p-5 shadow-[0_24px_70px_-48px_rgba(11,59,58,0.55)] sm:p-8"
-                >
+          <div className="mt-10 hidden items-end justify-between gap-4 border-t border-hairline pt-5 lg:flex">
+            <p className="font-display text-2xl text-ink">{r.asideTitle}</p>
+            <p className="text-end text-[0.65rem] uppercase leading-relaxed tracking-[0.16em] text-ink-soft">
+              30°25′N
+              <br />
+              9°36′W
+            </p>
+          </div>
+        </aside>
+
+        <main className="px-5 py-9 sm:px-10 sm:py-12 lg:px-16 lg:py-14">
+          <div className="mx-auto w-full max-w-xl">
+            <div className="mb-8 flex items-center justify-between gap-4 border-b border-hairline pb-4">
+              <p className="u-label">{r.eyebrow}</p>
+              <span className="text-[0.65rem] uppercase tracking-[0.16em] text-ink-soft">
+                Ziggiz · Taghazout
+              </span>
+            </div>
+
+            {status === 'idle' || status === 'sending' ? (
+              <form
+                onSubmit={handleSubmit}
+                onChange={(e) => clearFieldError(e.target.name)}
+                noValidate
+                className="flex flex-col gap-5"
+              >
                   <div className="grid gap-4">
                     <Select
                       label={r.serviceLabel}
@@ -439,6 +448,7 @@ export default function Reservation() {
                       name="date"
                       type="date"
                       min={todayISO()}
+                      defaultValue={requestedDate}
                       required
                       error={fieldErrors.date && r.errors[fieldErrors.date]}
                     />
@@ -492,25 +502,25 @@ export default function Reservation() {
                     placeholder={r.messagePlaceholder}
                   />
 
-                  <div className="rounded-2xl border border-hairline bg-sand-deep/45 p-4">
-                    <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">
+                  <div className="border-t border-hairline pt-4">
+                    <span className="u-label">
                       {r.priceSummaryLabel || 'Price summary'}
                     </span>
                     {hasPrice ? (
                       <dl className="mt-3 flex flex-col gap-2">
                         <div className="flex items-baseline justify-between gap-3">
                           <dt className="text-sm text-ink-soft">{r.pricePerPerson || 'Price per person'}</dt>
-                          <dd dir="ltr" className="font-display text-lg font-medium text-ink">
+                          <dd dir="ltr" className="font-display text-lg text-ink">
                             {formatMad(unitPrice)}
                           </dd>
                         </div>
-                        <div className="flex items-baseline justify-between gap-3 border-t border-hairline pt-2">
+                        <div className="flex items-baseline justify-between gap-3 border-t border-hairline pt-3">
                           <dt className="text-sm text-ink-soft">
                             {safePeople === 1
                               ? r.totalForOne || 'Total for 1 person'
                               : (r.totalForPeople || 'Total for {count} people').replace('{count}', String(safePeople))}
                           </dt>
-                          <dd dir="ltr" className="font-display text-xl font-semibold text-ocean">
+                          <dd dir="ltr" className="font-display text-2xl text-ink">
                             {formatMad(totalPrice)}
                           </dd>
                         </div>
@@ -541,33 +551,28 @@ export default function Reservation() {
                   <button
                     type="submit"
                     disabled={status === 'sending'}
-                    className="mt-2 rounded-full bg-ocean-deep px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean disabled:opacity-60"
+                    className="btn btn-ink mt-1 w-full disabled:opacity-60"
                   >
                     {status === 'sending' ? r.submitting : r.submit}
                   </button>
 
                   {submitError && (
-                    <div role="alert" className="flex flex-col items-center gap-3">
-                      <p className="text-center text-sm text-coral">
+                    <div role="alert" className="flex flex-col items-start gap-3">
+                      <p className="text-sm text-coral">
                         {serverMessage || r.errors[submitError] || r.errors.http}
                       </p>
                       <button
                         type="button"
                         onClick={() => { setSubmitError(null); setServerMessage(null); }}
-                        className="rounded-full border border-hairline bg-sand-deep px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean"
+                        className="btn btn-outline !px-5 !py-2.5"
                       >
                         {r.retry || 'Try again'}
                       </button>
                     </div>
                   )}
-                </motion.form>
+                </form>
               ) : status === 'payment' || status === 'confirming' || status === 'retrying' ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 24 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ type: 'spring', stiffness: 200, damping: 26 }}
-                  className="rounded-[1.5rem] border border-hairline bg-foam p-5 shadow-[0_24px_70px_-48px_rgba(11,59,58,0.55)] sm:p-8"
-                >
+                <div className="border-t border-hairline pt-6">
                   {paymentData ? (
                     <PaymentForm
                       tokenId={paymentData.tokenId}
@@ -588,72 +593,53 @@ export default function Reservation() {
                         : r.paymentConfirming || 'Confirming your payment…'}
                     </div>
                   )}
-                </motion.div>
+                </div>
               ) : status === 'failed' ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 24 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ type: 'spring', stiffness: 200, damping: 26 }}
-                  className="rounded-[1.5rem] border border-hairline bg-foam p-8 text-center shadow-[0_24px_70px_-48px_rgba(11,59,58,0.55)]"
-                >
-                  <div className="mx-auto grid size-12 place-items-center rounded-full bg-coral/10 text-coral">
-                    <AlertCircle className="h-5 w-5" />
-                  </div>
-                  <p className="mt-4 font-display text-2xl font-medium text-ink">{doneTitle}</p>
-                  <p className="mt-2 text-sm text-ink-soft">
+                <div className="border-t border-hairline pt-6">
+                  <h2 className="type-h2">{doneTitle}</h2>
+                  <p className="body-copy mt-3">
                     {paymentFailure ||
                       r.paymentFailedBody ||
                       'Your card was not charged. You can try again or choose to pay on arrival.'}
                   </p>
-                  <div className="mt-6 flex flex-col items-center gap-3">
+                  <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row">
                     <button
                       type="button"
                       onClick={handleRetryPayment}
-                      className="inline-flex items-center gap-2 rounded-full bg-ocean-deep px-7 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean"
+                      className="btn btn-ink"
                     >
-                      <CreditCard className="size-4" />
+                      <CreditCard className="size-4" aria-hidden="true" />
                       {r.paymentRetryButton || 'Try payment again'}
                     </button>
                     <button
                       type="button"
                       onClick={handlePayOnArrival}
-                      className="inline-flex items-center gap-2 rounded-full border border-hairline bg-sand-deep px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean"
+                      className="btn btn-outline"
                     >
-                      <Banknote className="size-4" />
+                      <Banknote className="size-4" aria-hidden="true" />
                       {r.payOnArrivalInstead || 'Pay on arrival instead'}
                     </button>
                   </div>
-                </motion.div>
+                </div>
               ) : (
-                <motion.div
-                  initial={{ opacity: 0, y: 24 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ type: 'spring', stiffness: 200, damping: 26 }}
-                  className="rounded-[1.5rem] border border-hairline bg-foam p-8 text-center shadow-[0_24px_70px_-48px_rgba(11,59,58,0.55)]"
-                >
-                  <div className="mx-auto grid size-12 place-items-center rounded-full bg-ocean text-foam">
-                    <Check className="h-5 w-5" />
-                  </div>
-                  <p className="mt-4 font-display text-2xl font-medium text-ink">{doneTitle}</p>
-                  <p className="mt-2 text-sm text-ink-soft">{doneBody}</p>
-                  <Link
-                    to="/"
-                    className="mt-6 inline-flex rounded-full bg-ocean-deep px-7 py-3 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean"
-                  >
+                <div className="border-t border-hairline pt-6">
+                  <p className="u-label">{r.eyebrow}</p>
+                  <h2 className="type-h2 mt-3">{doneTitle}</h2>
+                  <p className="body-copy mt-3">{doneBody}</p>
+                  <Link to="/" className="btn btn-ink mt-6">
                     {r.doneButton}
                   </Link>
-                </motion.div>
+                </div>
               )}
-            </div>
-          </main>
-        </div>
+          </div>
+        </main>
       </div>
     </div>
   );
 }
 
 const inputClasses =
-  'mt-2 w-full rounded-xl border border-hairline bg-sand-deep/45 px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-soft/60 focus:border-ocean focus:bg-foam [color-scheme:light]';
+  'mt-2 w-full rounded-none border border-hairline bg-foam px-3.5 py-3 text-base text-ink outline-none transition-colors placeholder:text-ink-soft/60 focus:border-ink [color-scheme:light]';
 
 function PaymentMethodChoice({ value, onChange, labels, cardDisabled = false }) {
   const options = [
@@ -669,21 +655,19 @@ function PaymentMethodChoice({ value, onChange, labels, cardDisabled = false }) 
 
   return (
     <fieldset>
-      <legend className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">
-        {labels.legend}
-      </legend>
+      <legend className="u-label">{labels.legend}</legend>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {options.map(({ id, icon: Icon, label, hint, disabled }) => {
           const active = value === id;
           return (
             <label
               key={id}
-              className={`flex items-start gap-3 rounded-xl border p-4 text-start transition-colors focus-within:ring-2 focus-within:ring-ocean/30 ${
+              className={`flex items-start gap-3 border p-4 text-start transition-colors ${
                 disabled
                   ? 'cursor-not-allowed border-hairline bg-sand-deep/60 opacity-60'
                   : active
-                    ? 'cursor-pointer border-ocean bg-ocean/5'
-                    : 'cursor-pointer border-hairline bg-foam hover:border-ocean/40'
+                    ? 'cursor-pointer border-ink bg-foam'
+                    : 'cursor-pointer border-hairline bg-foam hover:border-ink/40'
               }`}
             >
               <input
@@ -696,17 +680,19 @@ function PaymentMethodChoice({ value, onChange, labels, cardDisabled = false }) 
                 className="sr-only"
               />
               <span
-                className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-full ${
-                  active ? 'bg-ocean text-foam' : 'bg-sand-deep text-ink-soft'
+                className={`mt-0.5 grid size-4 shrink-0 place-items-center border ${
+                  active ? 'border-ink' : 'border-ink/35'
                 }`}
+                aria-hidden="true"
               >
-                <Icon className="size-4" />
+                {active && <span className="size-2 bg-ink" />}
               </span>
               <span className="min-w-0">
-                <span className={`block text-sm font-semibold ${active ? 'text-ink' : 'text-ink-soft'}`}>
+                <span className="flex items-center gap-2 text-sm font-medium text-ink">
+                  <Icon className="size-4 text-ink-soft" aria-hidden="true" />
                   {label}
                 </span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-ink-soft">{hint}</span>
+                <span className="mt-1 block text-xs leading-relaxed text-ink-soft">{hint}</span>
               </span>
             </label>
           );
@@ -720,7 +706,7 @@ function Field({ label, name, type = 'text', placeholder, as = 'input', rows, mi
   const Comp = as;
   return (
     <label className="block">
-      <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">{label}</span>
+      <span className="u-label">{label}</span>
       <Comp
         name={name}
         type={as === 'input' ? type : undefined}
@@ -747,7 +733,7 @@ function Field({ label, name, type = 'text', placeholder, as = 'input', rows, mi
 function Select({ label, name, value, onChange, options, error }) {
   return (
     <label className="block">
-      <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">{label}</span>
+      <span className="u-label">{label}</span>
       <select name={name} value={value} onChange={onChange} className={`${inputClasses} ${error ? 'border-coral' : ''}`}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>

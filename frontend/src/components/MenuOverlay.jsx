@@ -8,8 +8,13 @@ import LanguageSwitcher from './LanguageSwitcher';
 import { lockScroll, unlockScroll, scrollToId } from '../hooks/useLenis';
 import { useI18n } from '../i18n/I18nContext';
 
-const LINK_HREFS = ['lessons', 'guides', 'testimonials', 'contact'];
-const SOCIAL_HREFS = ['https://instagram.com/ziggizsurfco', 'https://x.com/ziggizsurfco', 'https://youtube.com/@ziggizsurfco', 'https://tiktok.com/@ziggizsurfco'];
+const NAV_IDS = ['visit', 'retreats', 'trips', 'house'];
+const SOCIAL_HREFS = [
+  'https://instagram.com/ziggizsurfco',
+  'https://x.com/ziggizsurfco',
+  'https://youtube.com/@ziggizsurfco',
+  'https://tiktok.com/@ziggizsurfco',
+];
 
 export default function MenuOverlay({ open, onClose }) {
   const { t } = useI18n();
@@ -35,93 +40,98 @@ export default function MenuOverlay({ open, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  const go = (href) => {
+  const go = (id) => {
     onClose();
-    setTimeout(() => scrollToId(href), 250);
+    setTimeout(() => scrollToId(id), 250);
   };
 
   return createPortal(
-    <div className={`fixed inset-0 z-[70] flex flex-col ${open ? '' : 'pointer-events-none'}`}>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            className="absolute inset-0 bg-ocean-deep"
-            style={{ backgroundImage: "linear-gradient(rgba(11,59,58,0.94), rgba(11,59,58,0.98)), url('/images/background/taghazout.jpg')", backgroundSize: 'cover', backgroundPosition: 'center' }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.35 }}
-            onClick={onClose}
-          />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="dialog" aria-modal="true" aria-label={t.header.openMenu}
-            className="relative flex h-full flex-col overflow-y-auto p-2 text-foam sm:p-3"
-            initial={{ opacity: 0, y: -24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -24 }}
-            transition={{ type: 'spring', stiffness: 220, damping: 28 }}
-          >
-            <div className="flex items-center justify-between p-4 sm:p-8">
-              <Logo />
-              <div className="flex items-center gap-3">
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.header.openMenu}
+          className="fixed inset-0 z-[70] overflow-y-auto bg-sand text-ink"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22 }}
+        >
+          <div className="wrap flex min-h-full flex-col py-5 sm:py-6">
+            <div className="flex items-center justify-between gap-4">
+              <Logo light={false} />
+              <div className="flex items-center gap-5">
                 <LanguageSwitcher />
-                <motion.button
+                <button
                   id="close-menu"
                   aria-label={t.menu.closeMenu}
                   onClick={onClose}
-                  className="grid size-10 place-items-center rounded-full border border-foam/20 bg-foam/10 hover:bg-foam/20"
-                  whileHover="hover"
-                  initial="rest"
-                  animate="rest"
+                  className="group inline-flex items-center gap-2 border border-hairline px-4 py-2.5 text-[0.75rem] font-medium uppercase tracking-[0.12em] transition-colors hover:border-ink"
                 >
-                  <motion.span variants={{ rest: { rotate: 0 }, hover: { rotate: 90 } }} transition={{ type: 'spring', stiffness: 300, damping: 18 }}>
-                    <X className="h-4 w-4" />
-                  </motion.span>
-                </motion.button>
+                  {t.menu.closeMenu}
+                  <X className="size-3.5 transition-transform duration-300 group-hover:rotate-90" />
+                </button>
               </div>
             </div>
 
-            <nav className="flex flex-1 flex-col justify-center gap-2 px-4 sm:px-8">
-              {t.menu.links.map((label, i) => (
+            <nav aria-label="Primary" className="mt-12 flex flex-1 flex-col border-t border-hairline sm:mt-16">
+              {NAV_IDS.map((id, i) => (
                 <motion.button
-                  key={LINK_HREFS[i] + label}
-                  onClick={() => go(LINK_HREFS[i])}
-                  className="block text-start font-display text-5xl font-medium tracking-tight transition-colors hover:text-sun sm:text-7xl"
-                  initial={{ opacity: 0, y: 28 }}
+                  key={id}
+                  onClick={() => go(id)}
+                  className="group flex items-baseline justify-between gap-4 border-b border-hairline py-5 text-start sm:py-6"
+                  initial={{ opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ type: 'spring', stiffness: 200, damping: 26, delay: 0.12 + i * 0.07 }}
+                  transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1], delay: 0.06 + i * 0.05 }}
                 >
-                  {label}
+                  <span className="flex items-baseline gap-5 sm:gap-8">
+                    <span className="u-label">0{i + 1}</span>
+                    <span className="font-display text-[2.15rem] leading-none tracking-tight transition-colors duration-300 group-hover:text-ochre sm:text-5xl">
+                      {t.nav[id]}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="text-xl text-ink-soft transition-transform duration-300 group-hover:translate-x-1"
+                  >
+                    &rarr;
+                  </span>
                 </motion.button>
               ))}
             </nav>
 
-            <div className="flex flex-col gap-6 border-t border-foam/15 px-4 pb-6 pt-8 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-              <Link
-                to="/reservation"
-                onClick={onClose}
-                className="inline-flex w-fit items-center gap-2 rounded-full bg-sun px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-ocean-deep transition-colors hover:bg-foam"
-              >
-                {t.menu.bookTrip}
-                <span aria-hidden="true" className="rtl:-scale-x-100">&rarr;</span>
-              </Link>
-              <nav className="flex gap-5 text-sm text-foam/60">
-                {t.menu.social.map((s, i) => (
-                  <a key={s} href={SOCIAL_HREFS[i]} className="hover:text-sun">
-                    {s}
-                  </a>
-                ))}
-              </nav>
+            <div className="mt-10 flex flex-col gap-6 border-t border-hairline pt-6 sm:mt-14 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="u-label">Taghazout</p>
+                <p className="mt-1 text-sm text-ink-soft">Agadir-Souss, Morocco</p>
+                <a href="mailto:crew@ziggiz.com" className="link-draw mt-3 inline-block text-sm text-ink">
+                  crew@ziggiz.com
+                </a>
+              </div>
+              <div className="flex flex-col items-start gap-5 sm:items-end">
+                <Link to="/reservation" onClick={onClose} className="btn btn-ink">
+                  {t.nav.book}
+                </Link>
+                <nav aria-label="Social" className="flex flex-wrap gap-5 text-sm text-ink-soft">
+                  {t.menu.social.map((s, i) => (
+                    <a
+                      key={s}
+                      href={SOCIAL_HREFS[i]}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="link-draw hover:text-ink"
+                    >
+                      {s}
+                    </a>
+                  ))}
+                </nav>
+              </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>,
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body
   );
 }

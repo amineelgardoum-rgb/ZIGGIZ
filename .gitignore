@@ -9,4 +9,10 @@ dist
 *.tfvars.json
 .deployment/
 .agents
-./skills-lock.json
+skills-lock.json
+.metals
+.aws 
+.codex
+.vite 
+.vscode 
+.taste-skill

@@ -1,5 +1,11 @@
 package com.ziggiz.backend.repository;
 
+import com.ziggiz.backend.config.DataSeeder;
+import com.ziggiz.backend.dto.ListWindow;
+import com.ziggiz.backend.model.Booking;
+import com.ziggiz.backend.model.Payment;
+import com.ziggiz.backend.model.PaymentMethod;
+import com.ziggiz.backend.service.PaymentService;
 import com.ziggiz.backend.dto.BookingRequest;
 import com.ziggiz.backend.dto.BookingResponse;
 import com.ziggiz.backend.dto.ReviewResponse;
@@ -31,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  */
 @SpringBootTest(properties = {
         "spring.jpa.properties.hibernate.generate_statistics=true",
+        "app.admin-password=query-admin-pass",
+        "spring.datasource.url=jdbc:h2:mem:querycounts",
         "spring.jpa.show-sql=false"
 })
 @Transactional
@@ -47,6 +55,12 @@ class QueryCountTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private DataSeeder dataSeeder;
+
+    @Autowired
+    private PaymentService paymentService;
 
     private Statistics statistics;
 
@@ -71,13 +85,13 @@ class QueryCountTest {
     @Test
     @DisplayName("booking list loads option, service and user in one query")
     void getAllBookings_usesOneQuery() {
-        createBooking("Surf Lessons", "Adult Lessons", "08:00");
-        createBooking("Quad Trips", "Sunset Dune Run", "10:00");
+        createBooking("Surf Lessons", "Adult Lessons", "08:00", PaymentMethod.CASH);
+        createBooking("Quad Trips", "Sunset Dune Run", "10:00", PaymentMethod.CASH);
         entityManager.flush();
         entityManager.clear();
         statistics.clear();
 
-        List<BookingResponse> bookings = bookingService.getAllBookings();
+        List<BookingResponse> bookings = bookingService.getAllBookings(new ListWindow(null, null));
 
         assertEquals(2, bookings.size());
         assertNotNull(bookings.get(0).getCustomerName());
@@ -87,7 +101,7 @@ class QueryCountTest {
     @Test
     @DisplayName("single booking loads its associations in one query")
     void getBookingById_usesOneQuery() {
-        Long bookingId = createBooking("Boat Trips", "Snorkel & Hidden Coves", "14:00");
+        Long bookingId = createBooking("Boat Trips", "Snorkel & Hidden Coves", "14:00", PaymentMethod.CASH).getId();
         entityManager.flush();
         entityManager.clear();
         statistics.clear();
@@ -102,27 +116,48 @@ class QueryCountTest {
     @Test
     @DisplayName("review lists load their authors in one query")
     void reviewLists_useOneQueryEach() {
-        List<ReviewResponse> displayed = reviewService.getDisplayedReviews();
+        List<ReviewResponse> displayed = reviewService.getDisplayedReviews(new ListWindow(null, null));
         assertEquals(3, displayed.size());
         assertEquals(1L, statistics.getPrepareStatementCount());
 
         statistics.clear();
-        List<ReviewResponse> all = reviewService.getAllReviews();
+        List<ReviewResponse> all = reviewService.getAllReviews(new ListWindow(null, null));
         assertEquals(3, all.size());
         assertEquals(1L, statistics.getPrepareStatementCount());
     }
 
-    private Long createBooking(String service, String option, String time) {
+    @Test
+    void checkingAnExistingCatalogueAndAdminUsesTwoStatements() {
+        dataSeeder.run();
+        assertEquals(2L, statistics.getPrepareStatementCount());
+    }
+
+    @Test
+    void pollingAnExistingPaymentUsesOneStatement() {
+        var created = createBooking("Quad Trips", "Sunset Dune Run", "13:00", PaymentMethod.CARD);
+        Long id = created.getId();
+        Booking booking = entityManager.find(Booking.class, id);
+        entityManager.persist(Payment.builder().booking(booking).amountMad(booking.getTotalPriceMad()).build());
+        entityManager.flush();
+        entityManager.clear();
+        statistics.clear();
+
+        assertEquals("PENDING", paymentService.getPayment(id, created.getPaymentAccessToken()).getStatus());
+        assertEquals(1L, statistics.getPrepareStatementCount());
+    }
+
+    private BookingResponse createBooking(String service, String option, String time, PaymentMethod method) {
         BookingRequest request = BookingRequest.builder()
                 .service(service)
                 .option(option)
                 .date(LocalDate.now().plusDays(7))
                 .time(time)
                 .people(2)
+                .paymentMethod(method)
                 .name("Query Test")
                 .email("query-test@example.com")
                 .build();
 
-        return bookingService.createBooking(request).getId();
+        return bookingService.createBooking(request);
     }
 }

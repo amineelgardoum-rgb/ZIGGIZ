@@ -1,5 +1,6 @@
 package com.ziggiz.backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -26,5 +27,7 @@ public class BookingResponse {
     private String message;
     private String status;
     private String paymentMethod;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String paymentAccessToken;
     private LocalDateTime createdAt;
 }

@@ -1,35 +1,44 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Karla:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Cairo:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Caveat:wght@500;600;700&family=Cairo:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
-  /* Atlantic field guide — limewash, deep teal, saffron, zellige blue. */
-  --color-sand:        #F3E9D7;   /* page / limewash */
-  --color-sand-deep:   #E8D8BF;   /* warm secondary surface */
-  --color-ink:         #12312F;   /* deep teal text */
-  --color-ink-soft:    #5B6B65;   /* muted olive-teal */
-  --color-ocean-deep:  #0B3B3A;   /* dark Atlantic teal */
-  --color-ocean:       #146B68;   /* primary teal */
-  --color-ocean-light: #4FA8A0;   /* sea-glass accent */
-  --color-coral:       #B85C3E;   /* clay / error */
-  --color-sun:         #E8AD45;   /* saffron */
-  --color-foam:        #FFFBF3;   /* warm white card */
-  --color-clay:        #A95D3F;   /* terracotta */
-  --color-ghost:       #EFE2CE;   /* light muted surface */
-  --color-hairline:    #D7C5AA;   /* warm border */
-  --color-cobalt:      #235B86;   /* zellige blue */
-  --color-palm:        #4D6B50;   /* palm green */
-  --color-on-brand:    #FFFBF3;
+  /* Atlantic navy, coral sun and sea glass — a travel-brochure palette. */
+  --color-sand:        #F8FAFC;   /* page paper */
+  --color-sand-deep:   #EDF4F8;   /* soft sea-blue band */
+  --color-ink:         #0F2A3D;   /* deep navy text */
+  --color-ink-soft:    #5C7183;   /* muted slate */
+  --color-ocean-deep:  #0A2233;   /* darkest navy */
+  --color-ocean:       #0E7490;   /* teal */
+  --color-ocean-light: #67C7D4;   /* sea glass */
+  --color-coral:       #E85D2A;   /* sun-coral accent */
+  --color-sun:         #F4A340;   /* warm gold */
+  --color-ochre:       #E85D2A;   /* accent text */
+  --color-ochre-deep:  #C2410C;   /* accent pressed */
+  --color-foam:        #FFFFFF;   /* light surface on ink */
+  --color-clay:        #D9542B;   /* terracotta */
+  --color-ghost:       #DCE8EF;   /* muted surface behind photographs */
+  --color-hairline:    #DCE6ED;   /* cool border */
+  --color-cobalt:      #1D6FA5;   /* focus */
+  --color-palm:        #2F7D5B;
+  --color-on-brand:    #FFFFFF;
 
-  --font-display: "Fraunces", "Georgia", serif;
-  --font-body: "Karla", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-script: "Caveat", "Segoe Script", cursive;
 
-  --radius-card: 1.5rem;
-  --radius-card-lg: 2rem;
-  --radius-pill: 62.5rem;
+  --radius-card: 1.25rem;
+  --radius-card-lg: 1.75rem;
+}
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 0;
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -43,6 +52,12 @@ html[dir="rtl"] {
 html[dir="rtl"] * {
   letter-spacing: 0 !important;
 }
+html[dir="rtl"] .italic {
+  font-style: normal;
+}
+html[dir="rtl"] .font-script {
+  font-family: var(--font-body);
+}
 
 html, body {
   background: var(--color-sand);
@@ -50,6 +65,8 @@ html, body {
 }
 body {
   font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.625;
   min-height: 100vh;
   overflow-x: clip;
   text-rendering: optimizeLegibility;
@@ -59,11 +76,11 @@ body {
 img { display: block; max-width: 100%; }
 button { cursor: pointer; font-family: inherit; }
 ::selection {
-  background: var(--color-sun);
-  color: var(--color-ocean-deep);
+  background: var(--color-coral);
+  color: #fff;
 }
 :focus-visible {
-  outline: 2px solid var(--color-cobalt);
+  outline: 2px solid var(--color-coral);
   outline-offset: 3px;
 }
 
@@ -72,85 +89,339 @@ html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-stopped { overflow: hidden; }
 
 .scroll-locked {
-  position: relative;
   overflow: hidden;
   height: 100%;
 }
 
+section[id],
+footer[id] {
+  scroll-margin-top: 5.5rem;
+}
+
+/* One content line, 1200px of content at 1440. */
+.wrap {
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+@media (min-width: 640px) {
+  .wrap { padding-inline: 40px; }
+}
+@media (min-width: 1024px) {
+  .wrap { padding-inline: 60px; }
+}
+
 .font-display { font-family: var(--font-display); }
+.font-script { font-family: var(--font-script); }
 
-/* clip-mask reveal helpers */
-.clip-line { overflow: hidden; padding-bottom: 0.14em; }
-.clip-word { overflow: hidden; padding-bottom: 0.12em; display: inline-block; }
+/* Section labels: travel-brochure eyebrows. */
+.u-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  color: var(--color-coral);
+}
+html[dir="rtl"] .u-label { letter-spacing: 0; }
+.u-label-light { color: rgba(255, 255, 255, 0.7); }
 
-/* Warm paper card used for forms, quotes and rate sheets. */
-.postcard {
-  background: var(--color-foam);
-  border: 1px solid var(--color-hairline);
-  box-shadow: 0 24px 60px -34px rgba(11, 59, 58, 0.38);
+/* Eyebrow with a small status dot, for section openers. */
+.eyebrow {
+  position: relative;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  color: var(--color-coral);
+}
+.eyebrow::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--color-coral);
+}
+html[dir="rtl"] .eyebrow { letter-spacing: 0; }
+.eyebrow-light { color: rgba(255, 255, 255, 0.7); }
+.eyebrow-light::before { background: var(--color-ocean-light); }
+
+/* Display type carries the page. */
+.type-h1 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.4rem, 5.2vw, 4rem);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.type-h2 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.9rem, 3.2vw, 2.8rem);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.type-h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.25rem, 1.9vw, 1.6rem);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.lede {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+@media (min-width: 1024px) {
+  .lede { font-size: 1.1875rem; line-height: 1.65; }
+}
+.body-copy {
+  font-size: 1rem;
+  line-height: 1.7;
+  color: var(--color-ink-soft);
 }
 
-/* Subtle zellige-inspired lattice for empty surfaces. */
-.pattern-zellige {
-  background-image:
-    radial-gradient(circle at 50% 50%, transparent 0 6px, rgba(20, 107, 104, 0.12) 7px, transparent 8px),
-    linear-gradient(45deg, transparent 46%, rgba(20, 107, 104, 0.06) 47%, rgba(20, 107, 104, 0.06) 53%, transparent 54%),
-    linear-gradient(-45deg, transparent 46%, rgba(20, 107, 104, 0.06) 47%, rgba(20, 107, 104, 0.06) 53%, transparent 54%);
-  background-size: 34px 34px, 34px 34px, 34px 34px;
+/* One button system for the site. Pill corners, real press. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.95rem 1.6rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease,
+    transform 160ms var(--ease-out),
+    box-shadow 220ms ease;
 }
+.btn:active { transform: scale(0.97); }
+html[dir="rtl"] .btn { letter-spacing: 0; }
+.btn-ink {
+  background: var(--color-ink);
+  color: #fff;
+}
+.btn-ink:hover { background: var(--color-ocean-deep); }
+.btn-accent {
+  background: var(--color-coral);
+  color: #fff;
+  box-shadow: 0 14px 28px -16px rgba(232, 93, 42, 0.85);
+}
+.btn-accent:hover { background: var(--color-ochre-deep); }
+.btn-outline {
+  border-color: currentColor;
+  color: inherit;
+}
+.btn-outline:hover {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: #fff;
+}
+.btn-light {
+  background: #fff;
+  color: var(--color-ink);
+}
+.btn-light:hover { background: var(--color-sand-deep); }
+.btn-glass {
+  border-color: rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  backdrop-filter: blur(8px);
+}
+.btn-glass:hover { background: rgba(255, 255, 255, 0.2); }
+.btn .btn-arrow {
+  transition: transform 260ms var(--ease-out);
+}
+.btn:hover .btn-arrow { transform: translateX(3px); }
+html[dir="rtl"] .btn .btn-arrow { transform: scaleX(-1); }
+html[dir="rtl"] .btn:hover .btn-arrow { transform: scaleX(-1) translateX(3px); }
 
-.sun-underline {
-  background-image: linear-gradient(transparent 62%, rgba(232, 173, 69, 0.55) 62%, rgba(232, 173, 69, 0.55) 88%, transparent 88%);
+/* Underlines that draw on hover. */
+.link-draw {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
   background-repeat: no-repeat;
-  background-size: 100% 100%;
+  transition: background-size 350ms var(--ease-out), color 200ms ease;
 }
+.link-draw:hover,
+.link-draw:focus-visible { background-size: 100% 1px; }
+html[dir="rtl"] .link-draw { background-position: 100% 100%; }
+
+.arrow-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  transition: color 200ms ease;
+}
+.arrow-link svg {
+  transition: transform 260ms var(--ease-out);
+}
+.arrow-link:hover { color: var(--color-coral); }
+.arrow-link:hover svg { transform: translateX(3px); }
+html[dir="rtl"] .arrow-link svg { transform: scaleX(-1); }
+html[dir="rtl"] .arrow-link:hover svg { transform: scaleX(-1) translateX(3px); }
+
+/* Cards: soft travel-brochure surfaces. */
+.card {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-hairline);
+  background: #fff;
+  box-shadow: 0 18px 40px -34px rgba(15, 42, 61, 0.45);
+}
+
+/* Photograph: rounded, one grade, slow zoom on hover. */
+.photo-frame {
+  position: relative;
+  overflow: hidden;
+  background: var(--color-ghost);
+  border-radius: var(--radius-card);
+}
+.photo-frame img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  filter: saturate(1.04) contrast(1.01);
+  transition: transform 800ms var(--ease-out), filter 600ms ease;
+}
+.hero-image {
+  filter: saturate(1.05) contrast(1.02);
+}
+.hero-copy {
+  text-shadow: 0 2px 28px rgba(4, 20, 32, 0.35);
+}
+@media (hover: hover) and (pointer: fine) {
+  .photo-frame:hover img,
+  a:hover .photo-frame img { transform: scale(1.045); }
+}
+
+/* Cards lift on hover only where hover is real. */
+.card-hover {
+  transition:
+    transform 320ms var(--ease-out),
+    box-shadow 320ms var(--ease-out),
+    border-color 220ms ease;
+}
+.card-hover-media {
+  transition: transform 800ms var(--ease-out);
+}
+.card-hover-arrow {
+  transition: transform 260ms var(--ease-out), opacity 200ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .card-hover:hover {
+    transform: translateY(-4px);
+    border-color: var(--color-ocean-light);
+    box-shadow: 0 26px 50px -34px rgba(15, 42, 61, 0.5);
+  }
+  .card-hover:hover .card-hover-media { transform: scale(1.045); }
+  .card-hover:hover .card-hover-arrow { transform: translate(2px, -2px); }
+}
+
+/* One tilted print that settles under the pointer. */
+.tilt-card {
+  transform: rotate(2deg);
+  transition: transform 600ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tilt-card:hover { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tilt-card { transform: none; }
+}
+
+/* The dealt moment: one photograph develops from a faint print. */
+.develop img {
+  filter: grayscale(1) contrast(0.92) brightness(0.97);
+  opacity: 0.5;
+}
+.develop.is-in img {
+  filter: none;
+  opacity: 1;
+}
+
+/* Ruled rows: a price list, not a card. */
+.rows { border-top: 1px solid var(--color-hairline); }
+.rows > li,
+.rows > div {
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+/* The dealt statement moment. */
+.statement {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.9rem, 4.2vw, 3.4rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: pretty;
+}
+
+/* Hand-drawn wave underline for one display line. */
+.wave-underline { position: relative; white-space: nowrap; }
+.wave-underline svg {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -0.12em;
+  width: 100%;
+  height: 0.16em;
+  overflow: visible;
+  color: var(--color-sun);
+}
+
+/* The close: the name set across the band. */
+.name-moment {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(4.5rem, 13vw, 11rem);
+  line-height: 0.85;
+  letter-spacing: -0.04em;
+}
+
+.clip-line, .clip-word { display: block; overflow: hidden; }
+.clip-word { display: inline-block; }
 
 .text-pretty { text-wrap: pretty; }
 .text-balance { text-wrap: balance; }
+.tabular { font-variant-numeric: tabular-nums; }
 
-@keyframes marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+@keyframes hero-photo {
+  from { transform: scale(1.06); }
+  to   { transform: scale(1); }
 }
-@keyframes marquee-rtl {
-  from { transform: translateX(0); }
-  to { transform: translateX(50%); }
+@keyframes hero-line {
+  from { transform: translateY(110%); }
+  to   { transform: translateY(0); }
 }
-html[dir="rtl"] .marquee {
-  animation-name: marquee-rtl;
+@keyframes hero-fade {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
-
-@keyframes float-soft {
-  0%, 100% { transform: translateY(0) rotate(-2deg); }
-  50% { transform: translateY(-8px) rotate(1deg); }
+.animate-hero-photo {
+  animation: hero-photo 1600ms var(--ease-out) both;
 }
-.animate-float-soft { animation: float-soft 7s ease-in-out infinite; }
-
-@keyframes spin-slow { to { transform: rotate(360deg); } }
-.animate-spin-slow { animation: spin-slow 24s linear infinite; }
-
-@keyframes aurora-drift {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.14); }
+.animate-hero-line {
+  animation: hero-line 1000ms var(--ease-out) both;
 }
-.animate-aurora { animation: aurora-drift 26s ease-in-out infinite; }
-
-@keyframes sun-breathe {
-  0%, 100% { opacity: 0.42; }
-  50% { opacity: 0.72; }
-}
-.animate-sun-breathe { animation: sun-breathe 8s ease-in-out infinite; }
-
-/* Film grain over the field guide. */
-body::after {
-  content: "";
-  position: fixed;
-  inset: -50%;
-  z-index: 45;
-  pointer-events: none;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
+.animate-hero-fade {
+  animation: hero-fade 900ms var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -159,5 +430,9 @@ body::after {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .develop img {
+    filter: none;
+    opacity: 1;
   }
 }

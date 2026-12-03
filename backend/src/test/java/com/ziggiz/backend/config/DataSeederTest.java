@@ -2,6 +2,7 @@ package com.ziggiz.backend.config;
 
 import com.ziggiz.backend.dto.ServiceResponse;
 import com.ziggiz.backend.model.Role;
+import com.ziggiz.backend.repository.ReviewRepository;
 import com.ziggiz.backend.repository.UserRepository;
 import com.ziggiz.backend.service.SurfServiceService;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The seeder must be safe to run against a database that already contains the
  * original four services (H2 is in-memory here, but this mirrors a running DB).
  */
-@SpringBootTest
+@SpringBootTest(properties = {"app.admin-password=seed-admin-pass", "spring.datasource.url=jdbc:h2:mem:seedtest"})
 @Transactional
 class DataSeederTest {
 
@@ -33,15 +34,18 @@ class DataSeederTest {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private ReviewRepository reviewRepository;
+
     @Test
-    @DisplayName("the dev default seeds a BCrypt admin that matches the README credentials")
-    void run_seedsAdminWithHashedDefaultPassword() {
+    @DisplayName("a configured password seeds a BCrypt admin")
+    void run_seedsAdminWithConfiguredPassword() {
         dataSeeder.run();
 
         var admin = userRepository.findByEmail("admin@ziggiz.com").orElseThrow();
         assertEquals(Role.ADMIN, admin.getRole());
         assertTrue(admin.getPassword().startsWith("$2"));
-        assertTrue(new BCryptPasswordEncoder().matches("admin123", admin.getPassword()));
+        assertTrue(new BCryptPasswordEncoder().matches("seed-admin-pass", admin.getPassword()));
     }
 
     @Test
@@ -68,6 +72,13 @@ class DataSeederTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals(13, excursions.getOptions().size());
+    }
+
+    @Test
+    void restartingAfterReviewRemovalRespectsModeration() {
+        reviewRepository.deleteAllInBatch();
+        dataSeeder.run();
+        assertEquals(0, reviewRepository.count());
     }
 
     private long totalOptions(List<ServiceResponse> services) {

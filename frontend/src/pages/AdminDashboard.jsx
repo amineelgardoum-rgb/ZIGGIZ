@@ -9,6 +9,8 @@ import { StackedLines } from '../components/RevealText';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE } from '../lib/api';
 
+const PAGE_SIZE = 50;
+
 const STATUS_COLORS = {
   PENDING: 'bg-sun/15 text-clay',
   CONFIRMED: 'bg-ocean/10 text-ocean',
@@ -28,6 +30,8 @@ export default function AdminDashboard() {
   const [bookings, setBookings] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [nextId, setNextId] = useState({ bookings: null, reviews: null });
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
 
   const authHeaders = { Authorization: `Bearer ${token}` };
@@ -46,28 +50,28 @@ export default function AdminDashboard() {
     return res;
   };
 
-  const fetchBookings = async () => {
+  const fetchPage = async (section, after = 0) => {
+    const path = section === 'reviews' ? 'reviews/all' : 'bookings';
+    const setRows = section === 'reviews' ? setReviews : setBookings;
     try {
-      const res = await authFetch(`${API_BASE}/api/bookings`);
-      if (!res.ok) throw new Error('Failed to load bookings');
-      setBookings(await res.json());
+      const res = await authFetch(`${API_BASE}/api/${path}?limit=${PAGE_SIZE}&after=${after}`);
+      if (!res.ok) throw new Error(`Failed to load ${section}`);
+      const page = await res.json();
+      setRows((rows) => after === 0 ? page : [...rows, ...page]);
+      setNextId((ids) => ({ ...ids, [section]: page.length === PAGE_SIZE ? page.at(-1).id : null }));
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const fetchReviews = async () => {
-    try {
-      const res = await authFetch(`${API_BASE}/api/reviews/all`);
-      if (!res.ok) throw new Error('Failed to load reviews');
-      setReviews(await res.json());
-    } catch (err) {
-      setError(err.message);
-    }
+  const loadMore = async () => {
+    setLoadingMore(true);
+    await fetchPage(tab, nextId[tab]);
+    setLoadingMore(false);
   };
 
   useEffect(() => {
-    Promise.all([fetchBookings(), fetchReviews()]).finally(() => setLoading(false));
+    Promise.all([fetchPage('bookings'), fetchPage('reviews')]).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -92,7 +96,7 @@ export default function AdminDashboard() {
         method: 'DELETE',
         headers: authHeaders,
       });
-      if (!res.ok) throw new Error('Failed to delete');
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'Failed to delete');
       setBookings((prev) => prev.filter((b) => b.id !== id));
     } catch (err) {
       setError(err.message);
@@ -201,7 +205,7 @@ export default function AdminDashboard() {
                   {tabName}
                   {tabName === 'reviews' && pendingReviews.length > 0 && (
                     <span className="ml-2 rounded-full bg-coral px-2 py-0.5 text-[0.65rem] text-foam">
-                      {pendingReviews.length}
+                      {pendingReviews.length}{nextId.reviews != null ? '+' : ''}
                     </span>
                   )}
                 </button>
@@ -268,7 +272,7 @@ export default function AdminDashboard() {
               <div className="mt-6 flex flex-col gap-6">
                 {pendingReviews.length > 0 && (
                   <div>
-                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-clay">Pending approval ({pendingReviews.length})</h3>
+                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-clay">Pending approval ({pendingReviews.length}{nextId.reviews != null ? '+' : ''})</h3>
                     <div className="flex flex-col gap-3">
                       {pendingReviews.map((review) => (
                         <ReviewCard key={review.id} review={review} onApprove={approveReview} onReject={rejectReview} onDelete={deleteReview} />
@@ -278,7 +282,7 @@ export default function AdminDashboard() {
                 )}
                 {approvedReviews.length > 0 && (
                   <div>
-                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-ocean">Approved ({approvedReviews.length})</h3>
+                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-ocean">Approved ({approvedReviews.length}{nextId.reviews != null ? '+' : ''})</h3>
                     <div className="flex flex-col gap-3">
                       {approvedReviews.map((review) => (
                         <ReviewCard key={review.id} review={review} onApprove={approveReview} onReject={rejectReview} onDelete={deleteReview} />
@@ -288,6 +292,12 @@ export default function AdminDashboard() {
                 )}
                 {reviews.length === 0 && <p className="text-center text-ink-soft">No reviews yet.</p>}
               </div>
+            )}
+            {nextId[tab] != null && (
+              <button type="button" disabled={loadingMore} onClick={loadMore}
+                className="mt-5 rounded-full border border-hairline bg-foam px-5 py-2 text-sm text-ink">
+                {loadingMore ? 'Loading…' : `Load more ${tab}`}
+              </button>
             )}
           </div>
         </main>

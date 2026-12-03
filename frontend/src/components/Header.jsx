@@ -1,47 +1,83 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Logo from './Logo';
 import LanguageSwitcher from './LanguageSwitcher';
 import { goTo } from '../hooks/useLenis';
 import { useI18n } from '../i18n/I18nContext';
 
+const NAV_IDS = ['visit', 'retreats', 'trips', 'house'];
+
 export default function Header({ onOpenMenu }) {
   const { t } = useI18n();
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 32);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
+
+  const solid = scrolled;
+
   return (
-    <header className="relative z-20 flex items-center gap-4 px-6 pt-6 sm:px-10 sm:pt-8">
-      <nav className="hidden flex-1 items-center gap-6 text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-foam/80 lg:flex">
-        <a href="#lessons" onClick={goTo('lessons')} className="transition-colors hover:text-sun">
-          {t.menu.links[0]}
-        </a>
-        <a href="#guides" onClick={goTo('guides')} className="transition-colors hover:text-sun">
-          {t.menu.links[1]}
-        </a>
-        <a href="#testimonials" onClick={goTo('testimonials')} className="transition-colors hover:text-sun">
-          {t.menu.links[2]}
-        </a>
-      </nav>
-
-      <div className="flex flex-1 justify-start lg:justify-center">
-        <Logo />
-      </div>
-
-      <div className="flex flex-1 items-center justify-end gap-3 sm:gap-4">
+    <header
+      className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
+        solid
+          ? 'border-b border-hairline bg-sand/95 shadow-[0_10px_30px_-24px_rgba(15,42,61,0.55)] backdrop-blur-md'
+          : 'border-b border-transparent bg-gradient-to-b from-ocean-deep/55 via-ocean-deep/15 to-transparent'
+      }`}
+    >
+      <div className="wrap grid h-[4.75rem] grid-cols-[auto_1fr_auto] items-center gap-4">
         <Link
-          to="/reservation"
-          className="hidden text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-foam/90 underline-offset-4 hover:text-sun hover:underline sm:inline-block"
+          to="/"
+          aria-label="Ziggiz Surf Co — home"
+          className="justify-self-start transition-opacity hover:opacity-85"
         >
-          {t.header.bookTrip}
+          <Logo light={!solid} />
         </Link>
-        <LanguageSwitcher />
-        <button
-          aria-label={t.header.openMenu}
-          onClick={onOpenMenu}
-          className="grid size-10 place-items-center rounded-full border border-foam/20 bg-foam/10 backdrop-blur transition-colors hover:bg-foam/20"
-        >
-          <span className="flex flex-col gap-[5px]">
-            <span className="h-px w-4 bg-foam" />
-            <span className="h-px w-4 bg-foam" />
+
+        <nav aria-label="Primary" className="hidden items-center justify-center gap-7 lg:flex">
+          {NAV_IDS.map((id) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              onClick={goTo(id)}
+              className={`link-draw text-[0.9375rem] transition-colors ${
+                solid ? 'text-ink-soft hover:text-ink' : 'text-foam/80 hover:text-foam'
+              }`}
+            >
+              {t.nav[id]}
+            </a>
+          ))}
+        </nav>
+
+        <div className="flex items-center justify-end gap-4 sm:gap-6">
+          <LanguageSwitcher tone={solid ? 'ink' : 'dark'} />
+          <span className="hidden sm:inline-flex">
+            <Link
+              to="/reservation"
+              className={`btn !px-5 !py-3 ${solid ? 'btn-ink' : 'btn-accent'}`}
+            >
+              {t.nav.book}
+            </Link>
           </span>
-        </button>
+          <button
+            type="button"
+            aria-label={t.header.openMenu}
+            onClick={onOpenMenu}
+            className={`grid size-10 place-items-center border transition-colors lg:hidden ${
+              solid
+                ? 'border-hairline text-ink hover:border-ink'
+                : 'border-foam/40 text-foam hover:border-foam'
+            }`}
+          >
+            <span className="flex flex-col gap-[5px]">
+              <span className="h-px w-5 bg-current" />
+              <span className="h-px w-5 bg-current" />
+            </span>
+          </button>
+        </div>
       </div>
     </header>
   );

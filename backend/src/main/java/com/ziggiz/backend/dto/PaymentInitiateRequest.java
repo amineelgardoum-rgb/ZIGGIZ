@@ -2,6 +2,7 @@ package com.ziggiz.backend.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.*;
 
 @Getter
@@ -12,10 +13,10 @@ import lombok.*;
 public class PaymentInitiateRequest {
 
     /**
-     * The email used on the booking. It prevents someone from starting a
-     * payment for another customer's booking.
+     * Contact email supplied by the checkout form. The booking token authorizes access.
      */
     @NotBlank(message = "Email is required")
     @Email(message = "Invalid email format")
+    @Size(max = 255)
     private String email;
 }

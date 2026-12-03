@@ -426,12 +426,13 @@ flowchart TD
 | `GET`  | `/api/reviews`    | Get displayed (approved) reviews |
 | `POST` | `/api/reviews`    | Submit a review (starts hidden)  |
 
-### Payments (public, protected by booking email/webhook signature)
+### Guest payments and signed provider webhooks
 
 | Method   | Path                                      | Description                                      |
 | -------- | ----------------------------------------- | ------------------------------------------------ |
 | `POST` | `/api/payments/bookings/{id}/initiate`  | Tokenize a booking payment with YouCan Pay       |
-| `GET`  | `/api/payments/bookings/{id}?email=...` | Get payment status for the booking owner         |
+| `POST` | `/api/payments/bookings/{id}/cash` | Switch an active, unsettled booking to cash |
+| `GET`  | `/api/payments/bookings/{id}` | Get payment status for the booking owner         |
 | `POST` | `/api/payments/webhook/youcanpay`       | Receive signed YouCan Pay transaction events     |
 
 ### Admin (requires `Authorization: Bearer <token>`)
@@ -442,13 +443,22 @@ flowchart TD
 | `GET`    | `/api/bookings/{id}`            | Get booking by ID                   |
 | `GET`    | `/api/bookings/status/{status}` | Filter bookings by status           |
 | `PATCH`  | `/api/bookings/{id}/status`     | Update booking status               |
-| `DELETE` | `/api/bookings/{id}`            | Delete a booking                    |
+| `DELETE` | `/api/bookings/{id}`            | Delete a booking without payment history |
 | `GET`    | `/api/reviews/all`              | List all reviews (including hidden) |
 | `PATCH`  | `/api/reviews/{id}/approve`     | Approve review (displayed=true)     |
 | `PATCH`  | `/api/reviews/{id}/reject`      | Hide review (displayed=false)       |
 | `DELETE` | `/api/reviews/{id}`             | Delete a review                     |
+| `GET`    | `/api/admin/metrics`            | Reservation and revenue metrics     |
 
-**Admin credentials:** `admin@ziggiz.com` / `admin123`
+`GET /api/admin/metrics` returns reservation counts by status, total and
+per-status reservation amounts in MAD, paid reservation/revenue totals, and
+pending payment totals. It requires an admin token and is sent with
+`Cache-Control: no-store`.
+
+Booking and review lists accept `limit` (1–100) and `after` (the last ID received).
+Rows are ordered by ascending ID. With neither parameter, older clients receive the full list.
+
+For local admin access, set `ADMIN_PASSWORD` before starting the backend and sign in as `admin@ziggiz.com`.
 
 ---
 
@@ -460,8 +470,10 @@ reservation form offers two payment methods — **Pay now by card** (the flow
 below) and **Pay on arrival** (the booking stays `PENDING` and is settled in
 cash at check-in; no payment record is created).
 
-1. `POST /api/payments/bookings/{id}/initiate` with the booking email creates a
-   YouCan Pay token. The amount is the booking price snapshot (unit price ×
+1. Creating a card booking returns `booking.paymentAccessToken` once. Send it
+   in the `X-Booking-Token` header when initiating or reading its payment.
+   `POST /api/payments/bookings/{id}/initiate` takes the booking email in the JSON body
+   and returns a YouCan Pay token. The amount is the booking price snapshot (unit price ×
    people), converted to centimes.
 2. The frontend renders the card form with `yp.js` and completes 3-D Secure.
 3. YouCan Pay calls `POST /api/payments/webhook/youcanpay`. The backend verifies
@@ -470,12 +482,14 @@ cash at check-in; no payment record is created).
    `order_id` before changing anything. In sandbox mode the transaction is read
    from the signed webhook body instead, because the v2 Transactions API only
    accepts live keys.
-4. `transaction.paid` moves the payment to `PAID` and the booking to
-   `CONFIRMED`; `transaction.failed` marks the payment `FAILED`; a refund marks
-   it `REFUNDED` and cancels the booking.
+4. A paid event confirms an active booking. If the booking was already cancelled,
+   the payment is recorded as paid and the booking stays cancelled. A failed event
+   marks the payment failed. A refund cancels the booking.
 5. The frontend never trusts the browser result: after `confirm()` resolves it
-   polls `GET /api/payments/bookings/{id}?email=…` every 2s (60s cap) until the
+   polls `GET /api/payments/bookings/{id}` every 2s (60s cap) until the
    webhook has moved the payment to `PAID`, then shows the confirmation screen.
+
+Guests with older bookings that predate checkout tokens should contact the crew for payment help. Signed provider events still settle outstanding charges. Payment status requests carry the booking token in the header.
 
 With `YOUCANPAY_SANDBOX=true`, tokenization uses
 `https://youcanpay.com/sandbox/api/tokenize` and the backend expects sandbox
@@ -544,13 +558,13 @@ npm run dev
 
 ### H2 Console
 
-Access at `http://localhost:8080/h2-console` (JDBC URL: `jdbc:h2:mem:ziggizdb`, user: `sa`)
+To enable the local console, set `SPRING_H2_CONSOLE_ENABLED=true` when starting the backend. Open `http://localhost:8080/h2-console/` and use `jdbc:h2:mem:ziggizdb` with user `sa`.
 
 ### Tests
 
 ```bash
-# Backend: 111 tests (unit + HTTP contract + SQL/H2 integration)
-cd backend && ./mvnw -B -ntp test
+# Backend unit, HTTP contract and SQL integration tests. Start Docker for the SQL Server suite.
+cd backend && ./mvnw -B -ntp verify
 
 # Frontend: 9 Node tests (payload contracts, errors, date validation)
 cd frontend && npm test
@@ -711,6 +725,7 @@ Container App. Full instructions:
 
 - [`AZURE_DEPLOYMENT.md`](AZURE_DEPLOYMENT.md) — architecture, Terraform,
   first-time deployment, CI secrets, operations, troubleshooting.
+- [Backend verification and Azure SQL migration](docs/BACKEND_VERIFICATION.md) covers feature tests, security fixes, and the database upgrade.
 - [`docs/DEPLOYMENT_AUDIT.md`](docs/DEPLOYMENT_AUDIT.md) — detailed change
   report, live verification results, and remaining risks.
 
@@ -721,8 +736,7 @@ Container App. Full instructions:
 - H2 is in-memory in dev — data resets on restart. Production uses Azure SQL
   serverless via `application-prod.properties`.
 - Admin passwords are BCrypt-hashed. The admin account is seeded from
-  `app.admin-password` (dev default `admin123`; production requires
-  `ADMIN_PASSWORD`).
+  `ADMIN_PASSWORD`. A fresh local database creates a login only when a password is configured.
 - JWT signing uses `JWT_SECRET` in production; the dev fallback is for local
   work only.
 - Booking rows do not duplicate customer or service data: customer fields are derived from `User`, and the service is derived from the selected `ServiceOption`. Prices are intentionally snapshotted on the booking so later price changes do not alter existing charges.
@@ -732,7 +746,7 @@ Container App. Full instructions:
   `https://youcanpay.com/yp.js`, `PaymentForm.jsx` mounts the embedded form with
   the v3 `window.yp(publicKey).elements({ token, container })` API, and the page
   only treats a payment as successful after polling
-  `GET /api/payments/bookings/{id}?email=…` for the webhook-driven `PAID`
+  `GET /api/payments/bookings/{id}` for the webhook-driven `PAID`
   status (the browser result is never trusted).
 
 ---

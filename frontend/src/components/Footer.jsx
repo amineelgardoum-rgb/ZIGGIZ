@@ -1,83 +1,96 @@
 import { Link } from 'react-router-dom';
-import { ArrowUp } from 'lucide-react';
-import Logo from './Logo';
 import { useI18n } from '../i18n/I18nContext';
+import { goTo } from '../hooks/useLenis';
+import Logo from './Logo';
+import Visit from './Visit';
 
-const SOCIAL_HREFS = {
-  Instagram: 'https://instagram.com/ziggizsurfco',
-  X: 'https://x.com/ziggizsurfco',
-  YouTube: 'https://youtube.com/@ziggizsurfco',
-  TikTok: 'https://tiktok.com/@ziggizsurfco',
-};
+const NAV_IDS = ['visit', 'retreats', 'trips', 'house'];
+const PAYMENTS = ['Visa', 'Mastercard', 'YouCan Pay', 'Cash'];
 
 export default function Footer() {
   const { t } = useI18n();
-
-  const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  const close = t.place.close;
+  const f = t.place.footer;
 
   return (
-    <footer id="contact" className="relative isolate scroll-mt-24 overflow-hidden rounded-[2rem] bg-ocean-deep px-6 py-16 text-foam sm:px-10 sm:py-24">
-      <div className="pointer-events-none absolute inset-0 pattern-zellige opacity-20" aria-hidden="true" />
-      <div className="relative grid gap-10 md:grid-cols-2">
-        <div className="flex flex-col justify-between gap-8">
-          <div>
-            <Link to="/" className="inline-block">
-              <Logo />
-            </Link>
-
-            <address className="mt-6 space-y-1 not-italic text-sm text-foam/70">
-              <a href="mailto:crew@ziggiz.com" className="block transition-colors hover:text-sun">
-                crew@ziggiz.com
-              </a>
-              <a href="tel:+212600000000" className="block transition-colors hover:text-sun">
-                +212 6 00 00 00 00
-              </a>
-              <p className="text-foam/45">Casablanca, Morocco</p>
-            </address>
+    <footer id="contact">
+      <section className="bg-coral text-foam">
+        <div className="wrap pb-14 pt-16 sm:pt-20 lg:pb-16 lg:pt-24">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
+            <h2 id="closing-cta" className="type-h2 text-foam lg:col-span-7">
+              {close.title}
+            </h2>
+            <div className="lg:col-span-5 lg:pt-2">
+              <p className="text-[1.0625rem] leading-relaxed text-foam/85">{close.line}</p>
+              <Link to="/reservation" className="btn btn-light mt-6">
+                {close.cta}
+                <span aria-hidden="true" className="btn-arrow">
+                  &rarr;
+                </span>
+              </Link>
+            </div>
           </div>
 
-          <div className="flex items-center justify-between">
-            <nav className="flex gap-5 text-sm text-foam/60">
-              {t.footer.social.map((s) => (
+          <p aria-hidden="true" className="name-moment mt-10 select-none text-foam lg:mt-14">
+            {close.name}
+          </p>
+        </div>
+      </section>
+
+      <Visit />
+
+      <div className="bg-sand">
+        <div className="wrap py-10 sm:py-12">
+          <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:justify-between lg:gap-12">
+            <div className="max-w-xs">
+              <Logo light={false} />
+              <p className="mt-4 text-sm leading-relaxed text-ink-soft">
+                Taghazout · Agadir · Atlantic Morocco
+              </p>
+            </div>
+
+            <nav aria-label="Footer" className="grid grid-cols-2 gap-x-10 gap-y-2.5 text-sm">
+              {NAV_IDS.map((id) => (
                 <a
-                  key={s}
-                  href={SOCIAL_HREFS[s] || '#'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="transition-colors hover:text-sun"
+                  key={id}
+                  href={`#${id}`}
+                  onClick={goTo(id)}
+                  className="link-draw text-ink-soft hover:text-ink"
                 >
-                  {s}
+                  {t.nav[id]}
                 </a>
               ))}
+              <Link to="/reservation" className="link-draw font-medium text-ink hover:text-coral">
+                {t.nav.book}
+              </Link>
             </nav>
 
-            <button
-              onClick={toTop}
-              aria-label={t.footer.backToTop}
-              className="grid size-8 place-items-center rounded-full border border-foam/25 text-foam/60 transition-colors duration-300 hover:border-sun hover:bg-sun hover:text-ocean-deep"
-            >
-              <ArrowUp className="size-3.5" />
-            </button>
+            <div>
+              <p className="u-label">{f.paymentsLabel}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {PAYMENTS.map((payment) => (
+                  <span
+                    key={payment}
+                    className="rounded-md border border-hairline bg-white px-2.5 py-1 text-[0.6rem] font-semibold uppercase tracking-[0.08em] text-ink-soft"
+                  >
+                    {payment}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-col gap-2 border-t border-hairline pt-5 text-xs text-ink-soft sm:flex-row sm:items-center sm:justify-between">
+            <p>{f.rights}</p>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <p>{f.credits}</p>
+              <a href="#top" onClick={goTo('top')} className="link-draw hover:text-ink">
+                {t.footer.backToTop}
+              </a>
+            </div>
           </div>
         </div>
-
-        <div className="overflow-hidden rounded-2xl border border-foam/15">
-          <iframe
-            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d53317.34896046176!2d-7.648999999999999!3d33.5922!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0xda7cd437d7fcc07%3A0x2da6413b7c8c3c0!2sCasablanca%2C%20Morocco!5e0!3m2!1sen!2s!4v1725555555555"
-            width="100%"
-            height="250"
-            style={{ border: 0 }}
-            allowFullScreen=""
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            title="Ziggiz Surf Co location"
-          />
-        </div>
       </div>
-
-      <p className="relative mt-10 border-t border-foam/15 pt-8 text-center text-xs text-foam/40">
-        {t.footer.copyright}
-      </p>
     </footer>
   );
 }

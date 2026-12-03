@@ -1,5 +1,6 @@
 package com.ziggiz.backend.controller;
 
+import com.ziggiz.backend.dto.ListWindow;
 import com.ziggiz.backend.config.JwtUtil;
 import com.ziggiz.backend.dto.BookingRequest;
 import com.ziggiz.backend.dto.BookingResponse;
@@ -11,7 +12,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -56,10 +56,8 @@ class BookingControllerTest {
     @Mock
     private BookingService bookingService;
 
-    @Mock
-    private JwtUtil jwtUtil;
+    private final JwtUtil jwtUtil = new JwtUtil("test-key-with-at-least-thirty-two-bytes", 60_000);
 
-    @InjectMocks
     private BookingController bookingController;
 
     @Mock
@@ -71,6 +69,7 @@ class BookingControllerTest {
 
     @BeforeEach
     void setUp() {
+        bookingController = new BookingController(bookingService, jwtUtil);
         testBookingResponse = BookingResponse.builder()
                 .id(1L)
                 .userId(1L)
@@ -97,7 +96,7 @@ class BookingControllerTest {
                 .message("Excited!")
                 .build();
 
-        validAdminToken = "valid-admin-token";
+        validAdminToken = jwtUtil.generateToken(1L, "admin@example.test", "ADMIN");
     }
 
     @Nested
@@ -145,14 +144,12 @@ class BookingControllerTest {
         void getAllBookings_withValidAdminToken_returns200() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + validAdminToken);
-            when(jwtUtil.isValid(validAdminToken)).thenReturn(true);
-            when(jwtUtil.getRole(validAdminToken)).thenReturn("ADMIN");
 
             List<BookingResponse> bookings = Arrays.asList(testBookingResponse);
-            when(bookingService.getAllBookings()).thenReturn(bookings);
+            when(bookingService.getAllBookings(new ListWindow(null, null))).thenReturn(bookings);
 
             // ACT
-            ResponseEntity<?> response = bookingController.getAllBookings(httpRequest);
+            ResponseEntity<?> response = bookingController.getAllBookings(httpRequest, new ListWindow(null, null));
 
             // ASSERT
             assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -167,7 +164,7 @@ class BookingControllerTest {
 
             // ACT & ASSERT
             assertThrows(RuntimeException.class, () -> {
-                bookingController.getAllBookings(httpRequest);
+                bookingController.getAllBookings(httpRequest, new ListWindow(null, null));
             });
         }
 
@@ -176,11 +173,10 @@ class BookingControllerTest {
         void getAllBookings_withInvalidToken_returns401() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer invalid-token");
-            when(jwtUtil.isValid("invalid-token")).thenReturn(false);
 
             // ACT & ASSERT
             RuntimeException exception = assertThrows(RuntimeException.class, () -> {
-                bookingController.getAllBookings(httpRequest);
+                bookingController.getAllBookings(httpRequest, new ListWindow(null, null));
             });
             assertTrue(exception.getMessage().contains("Unauthorized"));
         }
@@ -189,13 +185,11 @@ class BookingControllerTest {
         @DisplayName("should return 403 when user is not admin")
         void getAllBookings_withClientToken_returns403() {
             // ARRANGE
-            when(httpRequest.getHeader("Authorization")).thenReturn("Bearer client-token");
-            when(jwtUtil.isValid("client-token")).thenReturn(true);
-            when(jwtUtil.getRole("client-token")).thenReturn("CLIENT");
+            when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + jwtUtil.generateToken(2L, "guest@example.test", "CLIENT"));
 
             // ACT & ASSERT
             RuntimeException exception = assertThrows(RuntimeException.class, () -> {
-                bookingController.getAllBookings(httpRequest);
+                bookingController.getAllBookings(httpRequest, new ListWindow(null, null));
             });
             assertTrue(exception.getMessage().contains("Admin access required"));
         }
@@ -210,8 +204,6 @@ class BookingControllerTest {
         void getBookingById_withValidAdminToken_returns200() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + validAdminToken);
-            when(jwtUtil.isValid(validAdminToken)).thenReturn(true);
-            when(jwtUtil.getRole(validAdminToken)).thenReturn("ADMIN");
             when(bookingService.getBookingById(1L)).thenReturn(testBookingResponse);
 
             // ACT
@@ -231,8 +223,6 @@ class BookingControllerTest {
         void updateBookingStatus_withValidAdminToken_returns200() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + validAdminToken);
-            when(jwtUtil.isValid(validAdminToken)).thenReturn(true);
-            when(jwtUtil.getRole(validAdminToken)).thenReturn("ADMIN");
 
             BookingResponse confirmedResponse = BookingResponse.builder()
                     .id(1L)
@@ -241,7 +231,7 @@ class BookingControllerTest {
             when(bookingService.updateBookingStatus(eq(1L), eq(BookingStatus.CONFIRMED)))
                     .thenReturn(confirmedResponse);
 
-            Map<String, String> body = Map.of("status", "CONFIRMED");
+            var body = new BookingController.StatusUpdate(BookingStatus.CONFIRMED);
 
             // ACT
             ResponseEntity<?> response = bookingController.updateBookingStatus(1L, body, httpRequest);
@@ -260,8 +250,6 @@ class BookingControllerTest {
         void deleteBooking_withValidAdminToken_returns204() {
             // ARRANGE
             when(httpRequest.getHeader("Authorization")).thenReturn("Bearer " + validAdminToken);
-            when(jwtUtil.isValid(validAdminToken)).thenReturn(true);
-            when(jwtUtil.getRole(validAdminToken)).thenReturn("ADMIN");
             doNothing().when(bookingService).deleteBooking(1L);
 
             // ACT

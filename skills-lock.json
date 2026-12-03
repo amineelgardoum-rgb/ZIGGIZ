@@ -1,5 +1,33 @@
 {
   "skills": {
+    "animate": {
+      "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
+      "computedHash": "c622e29fa956aea703dc4e2b8726d9a017d438beb284a60bc3fdb2540c602102",
+      "skillPath": "skills/animate/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "backend-dev-guidelines": {
+      "commit": "6da2adcdec75a4f1f354c5e3ed2c66a0b64c0ba7",
+      "computedHash": "2e82d90da9dc54424854eb62d58dcef94c9fe7913066813cf27ac36d97cf6179",
+      "skillPath": ".agents/skills/backend-dev-guidelines/SKILL.md",
+      "source": "langfuse/langfuse",
+      "sourceType": "github"
+    },
+    "design-taste-frontend": {
+      "commit": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "computedHash": "b10eab0a9684cd09cf34c31ef04a3bf530a5f4404422f9c520d42372d670c7fc",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    },
+    "emil-design-eng": {
+      "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
+      "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
     "framer-motion-animator": {
       "commit": "79ea6af485698b31060b63f0066f712560757b29",
       "computedHash": "2f47c7af86096e9fe96c15d4e9e0b5e3462dcd549796402366e62343e4884c32",
@@ -33,6 +61,13 @@
       "computedHash": "537ccf84d4a257cb1b6a9a3643fe56738632989768e1823ffe206ad1c64cd68a",
       "skillPath": "skills/seo-audit/SKILL.md",
       "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
+    "stack-diagram": {
+      "commit": "1b375941783ff0b1503b91afa079cdf59a966523",
+      "computedHash": "d4dd481a34330ca756756142dad9bbcd4dc308f24e0063f501cbe22c573ffe37",
+      "skillPath": "skills/stack-diagram/SKILL.md",
+      "source": "caru-ini/stack-diagram",
       "sourceType": "github"
     }
   },

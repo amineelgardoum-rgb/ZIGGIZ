@@ -14,15 +14,18 @@ import java.time.LocalDate;
 public class BookingRequest {
 
     @NotBlank(message = "Service is required")
+    @Size(max = 255)
     private String service;
 
     @NotBlank(message = "Option is required")
+    @Size(max = 255)
     private String option;
 
     @NotNull(message = "Date is required")
     @FutureOrPresent(message = "Date cannot be in the past")
     private LocalDate date;
 
+    @Size(max = 8, message = "Time must be HH:mm or HH:mm:ss")
     private String time;
 
     @NotNull(message = "Number of people is required")
@@ -31,13 +34,15 @@ public class BookingRequest {
     private Integer people;
 
     @NotBlank(message = "Name is required")
-    @Size(min = 2, message = "Name must be at least 2 characters")
+    @Size(min = 2, max = 255, message = "Name must be between 2 and 255 characters")
     private String name;
 
     @NotBlank(message = "Email is required")
     @Email(message = "Invalid email format")
+    @Size(max = 255)
     private String email;
 
+    @Size(max = 255)
     private String message;
 
     /**

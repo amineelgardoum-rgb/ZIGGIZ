@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.env.Environment;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -31,10 +33,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         properties = {
                 "spring.datasource.url=jdbc:h2:mem:contracttest;DB_CLOSE_DELAY=-1",
                 "app.admin-password=contract-admin-pass",
+                "spring.h2.console.enabled=true",
                 "payment.youcanpay.enabled=false"
         }
 )
-class ApiContractIntegrationTest {
+@ActiveProfiles("dev")
+public class ApiContractIntegrationTest {
 
     @LocalServerPort
     private int port;
@@ -42,26 +46,39 @@ class ApiContractIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private Environment environment;
+
     private RestClient client;
     private String token;
 
     @BeforeEach
-    void setUp() throws Exception {
+    protected void setUp() throws Exception {
         client = RestClient.builder().baseUrl("http://localhost:" + port).build();
-        if (token == null) {
-            token = login();
-        }
+        token = login();
     }
 
     @Test
     @DisplayName("public catalogue, reviews and booking endpoints match the frontend contract")
-    void publicEndpoints() throws Exception {
-        assertEquals("ok", client.get().uri("/api/health").retrieve().body(String.class));
+    protected void publicEndpoints() throws Exception {
+        var health = client.get().uri("/api/health").retrieve().toEntity(String.class);
+        assertEquals("ok", health.getBody());
+        assertEquals("nosniff", health.getHeaders().getFirst("X-Content-Type-Options"));
+        assertEquals("DENY", health.getHeaders().getFirst("X-Frame-Options"));
+
+        var secureHealth = client.get().uri("/api/health")
+                .header("X-Forwarded-Proto", "https")
+                .retrieve().toEntity(String.class);
+        assertEquals("max-age=31536000; includeSubDomains",
+                secureHealth.getHeaders().getFirst("Strict-Transport-Security"));
 
         JsonNode services = json(client.get().uri("/api/services").retrieve().body(String.class));
         assertEquals(6, services.size());
         JsonNode excursions = findByName(services, "Excursions");
-        assertEquals(13, excursions.path("options").size());
+        JsonNode detail = json(client.get().uri("/api/services/{id}", excursions.path("id").asLong())
+                .retrieve().body(String.class));
+        assertEquals("Excursions", detail.path("name").asText());
+        assertEquals(13, detail.path("options").size());
         assertTrue(excursions.path("requiresTime").asBoolean());
 
         JsonNode reviews = json(client.get().uri("/api/reviews").retrieve().body(String.class));
@@ -111,13 +128,34 @@ class ApiContractIntegrationTest {
         assertEquals("PENDING", booking.path("booking").path("status").asText());
         assertEquals("CASH", booking.path("booking").path("paymentMethod").asText());
 
+        JsonNode detailBooking = json(client.get().uri("/api/bookings/{id}", bookingId)
+                .header("Authorization", "Bearer " + token).retrieve().body(String.class));
+        assertEquals(email, detailBooking.path("customerEmail").asText());
+        client.patch().uri("/api/bookings/{id}/status", bookingId).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("status", "CONFIRMED")).retrieve().toBodilessEntity();
+        var filtered = client.get().uri("/api/bookings/status/CONFIRMED")
+                .header("Authorization", "Bearer " + token).retrieve().toEntity(String.class);
+        assertTrue(filtered.getHeaders().getCacheControl().contains("no-store"));
+        assertTrue(json(filtered.getBody()).valueStream().anyMatch(row -> row.path("id").asLong() == bookingId));
+        if (environment.matchesProfiles("prod")) {
+            var debug = assertThrows(RestClientResponseException.class, () -> client.get().uri("/api/debug/db")
+                    .header("Authorization", "Bearer " + token).retrieve().toBodilessEntity());
+            assertEquals(404, debug.getStatusCode().value());
+        } else {
+            var debug = json(client.get().uri("/api/debug/db").header("Authorization", "Bearer " + token)
+                    .retrieve().body(String.class));
+            assertTrue(debug.path("bookings").isArray());
+            var denied = assertThrows(RestClientResponseException.class, () -> client.get().uri("/api/debug/db")
+                    .retrieve().toBodilessEntity());
+            assertEquals(401, denied.getStatusCode().value());
+        }
         cleanupReview(reviewId);
         cleanupBooking(bookingId);
     }
 
     @Test
     @DisplayName("admin login unlocks the booking and review management endpoints")
-    void adminEndpoints() throws Exception {
+    protected void adminEndpoints() throws Exception {
         assertFalse(token.isBlank());
 
         JsonNode bookings = json(client.get()
@@ -167,7 +205,7 @@ class ApiContractIntegrationTest {
 
     @Test
     @DisplayName("admin endpoints reject missing and invalid tokens")
-    void adminEndpointsRequireAuth() {
+    protected void adminEndpointsRequireAuth() {
         RestClientResponseException missing = assertThrows(RestClientResponseException.class,
                 () -> client.get().uri("/api/bookings").retrieve().toBodilessEntity());
         assertEquals(401, missing.getStatusCode().value());
@@ -178,6 +216,72 @@ class ApiContractIntegrationTest {
                         .retrieve()
                         .toBodilessEntity());
         assertEquals(401, invalid.getStatusCode().value());
+    }
+
+    @Test
+    protected void reviewCursorReturnsDistinctPagesAndRejectsInvalidLimits() {
+        JsonNode first = json(client.get().uri("/api/reviews?limit=2").retrieve().body(String.class));
+        assertEquals(2, first.size());
+        long cursor = first.get(1).path("id").asLong();
+        JsonNode second = json(client.get().uri("/api/reviews?after={id}&limit=2", cursor).retrieve().body(String.class));
+        assertEquals(1, second.size());
+        assertTrue(second.get(0).path("id").asLong() > cursor);
+        var invalid = assertThrows(RestClientResponseException.class,
+                () -> client.get().uri("/api/reviews?limit=101").retrieve().toBodilessEntity());
+        assertEquals(400, invalid.getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("oversized payload fields are rejected before they reach the database")
+    protected void oversizedPayloadsAreRejected() {
+        var longQuote = assertThrows(RestClientResponseException.class,
+                () -> client.post().uri("/api/reviews")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(objectMapper.writeValueAsString(Map.of(
+                                "name", "Oversized Review",
+                                "email", "oversized@example.com",
+                                "quote", "x".repeat(2001)
+                        )))
+                        .retrieve().toBodilessEntity());
+        assertEquals(400, longQuote.getStatusCode().value());
+
+        var longPassword = assertThrows(RestClientResponseException.class,
+                () -> client.post().uri("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(objectMapper.writeValueAsString(Map.of(
+                                "email", "admin@ziggiz.com",
+                                "password", "x".repeat(129)
+                        )))
+                        .retrieve().toBodilessEntity());
+        assertEquals(400, longPassword.getStatusCode().value());
+    }
+
+    @Test
+    protected void missingBookingStatusIsAClientError() {
+        var invalid = assertThrows(RestClientResponseException.class,
+                () -> client.patch().uri("/api/bookings/1/status").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).body("{}").retrieve().toBodilessEntity());
+        assertEquals(400, invalid.getStatusCode().value());
+    }
+
+    @Test
+    protected void consoleFollowsApplicationProfile() {
+        if (environment.matchesProfiles("prod")) {
+            var missing = assertThrows(RestClientResponseException.class, () -> client.get().uri("/h2-console/")
+                    .retrieve().toBodilessEntity());
+            assertEquals(404, missing.getStatusCode().value());
+        } else {
+            var console = client.get().uri("/h2-console/").retrieve().toEntity(String.class);
+            assertEquals(200, console.getStatusCode().value());
+            assertEquals("SAMEORIGIN", console.getHeaders().getFirst("X-Frame-Options"));
+        }
+    }
+
+    @Test
+    protected void webhookSizeIsBoundedBeforeParsing() {
+        var large = assertThrows(RestClientResponseException.class, () -> client.post().uri("/api/payments/webhook/youcanpay")
+                .contentType(MediaType.APPLICATION_JSON).body(new byte[256 * 1024 + 1]).retrieve().toBodilessEntity());
+        assertEquals(413, large.getStatusCode().value());
     }
 
     private String login() throws Exception {
@@ -210,7 +314,7 @@ class ApiContractIntegrationTest {
                 .toBodilessEntity();
     }
 
-    private JsonNode json(String body) throws Exception {
+    private JsonNode json(String body) {
         return objectMapper.readTree(body);
     }
 

@@ -1,6 +1,7 @@
 package com.ziggiz.backend.repository;
 
 import com.ziggiz.backend.model.Review;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -22,5 +23,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     Optional<Review> findById(Long id);
 
     @EntityGraph(attributePaths = "user")
-    List<Review> findByDisplayedTrue();
+    List<Review> findByIdGreaterThanOrderByIdAsc(long after, Limit limit);
+
+    @EntityGraph(attributePaths = "user")
+    List<Review> findByDisplayedTrueAndIdGreaterThanOrderByIdAsc(long after, Limit limit);
 }

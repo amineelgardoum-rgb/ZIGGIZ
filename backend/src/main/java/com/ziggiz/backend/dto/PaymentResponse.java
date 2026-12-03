@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 public class PaymentResponse {
     private Long id;
     private Long bookingId;
+    private String bookingStatus;
     private String status;
     private BigDecimal amountMad;
     private String currency;

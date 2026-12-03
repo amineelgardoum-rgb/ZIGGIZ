@@ -1,6 +1,5 @@
 package com.ziggiz.backend.service;
 
-import com.ziggiz.backend.dto.PaymentInitiateRequest;
 import com.ziggiz.backend.dto.PaymentInitiateResponse;
 import com.ziggiz.backend.dto.PaymentResponse;
 import com.ziggiz.backend.model.Booking;
@@ -8,7 +7,6 @@ import com.ziggiz.backend.model.BookingStatus;
 import com.ziggiz.backend.model.Payment;
 import com.ziggiz.backend.model.PaymentMethod;
 import com.ziggiz.backend.model.PaymentStatus;
-import com.ziggiz.backend.model.ServiceOption;
 import com.ziggiz.backend.payment.PaymentException;
 import com.ziggiz.backend.payment.PaymentGateway;
 import com.ziggiz.backend.repository.BookingRepository;
@@ -18,11 +16,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -41,6 +41,7 @@ public class PaymentService {
     private final BookingRepository bookingRepository;
     private final PaymentGateway paymentGateway;
     private final ObjectMapper objectMapper;
+    private final TransactionOperations transactions;
 
     /**
      * Creates (or refreshes) a YouCan Pay token for a booking. The customer's
@@ -49,62 +50,92 @@ public class PaymentService {
      * Intentionally not @Transactional: the provider HTTP call must not hold a
      * database connection (a slow YouCan Pay response could exhaust the pool).
      */
-    public PaymentInitiateResponse initiatePayment(Long bookingId, PaymentInitiateRequest request) {
-        if (!paymentGateway.isConfigured()) {
+    public PaymentInitiateResponse initiatePayment(Long bookingId, String accessToken) {
+        if (!paymentGateway.checkoutAvailable()) {
             throw new PaymentException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Online payment is not configured. Set YOUCANPAY_PRIVATE_KEY.");
+                    "Online payment is unavailable.");
         }
 
         Booking booking = findBooking(bookingId);
-        requireBookingOwner(booking, request.getEmail());
+        requireBookingOwner(booking, accessToken);
+        BigDecimal amountMad = payableAmount(booking);
+        Payment previous = paymentRepository.findByBookingId(bookingId).orElse(null);
+        requireUnsettled(previous);
 
-        if (booking.getPaymentMethod() == PaymentMethod.CASH) {
-            throw new PaymentException(HttpStatus.BAD_REQUEST,
-                    "This booking is set to pay on arrival.");
+        PaymentGateway.TokenizeResult token = paymentGateway.tokenize(orderId(bookingId), amountMad);
+        return transactions.execute(tx -> {
+            // The booking row also serializes the first insert when no payment exists yet.
+            Booking current = lockBooking(bookingId);
+            BigDecimal currentAmount = payableAmount(current);
+            if (currentAmount.compareTo(amountMad) != 0) {
+                throw new PaymentException(HttpStatus.CONFLICT, "The booking price changed. Please retry.");
+            }
+            Payment payment = paymentRepository.findByBookingId(bookingId).orElse(null);
+            requireUnsettled(payment);
+            if (payment != null && payment.getStatus() == PaymentStatus.PENDING
+                    && payment.getProviderTokenId() != null
+                    && (previous == null || !Objects.equals(previous.getProviderTokenId(), payment.getProviderTokenId()))) {
+                return toInitiateResponse(payment);
+            }
+            if (payment == null) {
+                payment = Payment.builder().booking(current).build();
+            }
+            if (current.getTotalPriceMad() == null) {
+                current.setUnitPriceMad(current.getOption().getPriceMad());
+                current.setTotalPriceMad(amountMad);
+            }
+            payment.setAmountMad(amountMad);
+            payment.setProviderTransactionId(token.transactionId());
+            payment.setProviderTokenId(token.tokenId());
+            payment.setStatus(PaymentStatus.PENDING);
+            payment.setFailureReason(null);
+            return toInitiateResponse(paymentRepository.save(payment));
+        });
+    }
+
+    private BigDecimal payableAmount(Booking booking) {
+        if (booking.getPaymentMethod() != PaymentMethod.CARD) {
+            throw new PaymentException(HttpStatus.BAD_REQUEST, "This booking is set to pay on arrival.");
         }
-
         if (booking.getStatus() == BookingStatus.CANCELLED) {
-            throw new PaymentException(HttpStatus.CONFLICT,
-                    "This booking is cancelled and cannot be paid.");
+            throw new PaymentException(HttpStatus.CONFLICT, "This booking is cancelled and cannot be paid.");
         }
-
-        BigDecimal amountMad = resolveAmount(booking);
-        if (amountMad == null || amountMad.signum() <= 0) {
+        BigDecimal amount = booking.getTotalPriceMad();
+        if (amount == null && booking.getOption().getPriceMad() != null) {
+            amount = booking.getOption().getPriceMad().multiply(BigDecimal.valueOf(booking.getPeople()));
+        }
+        if (amount == null || amount.signum() <= 0) {
             throw new PaymentException(HttpStatus.BAD_REQUEST,
                     "This option is priced on request. Please contact us to arrange payment.");
         }
+        return amount;
+    }
 
-        Payment payment = paymentRepository.findByBookingId(bookingId)
-                .orElseGet(() -> Payment.builder().booking(booking).build());
-
-        if (payment.getStatus() == PaymentStatus.PAID) {
-            throw new PaymentException(HttpStatus.CONFLICT, "This booking is already paid.");
+    private void requireUnsettled(Payment payment) {
+        if (payment != null && (payment.getStatus() == PaymentStatus.PAID || payment.getStatus() == PaymentStatus.REFUNDED)) {
+            throw new PaymentException(HttpStatus.CONFLICT, "This payment has already been settled.");
         }
-
-        PaymentGateway.TokenizeResult token = paymentGateway.tokenize(orderId(bookingId), amountMad);
-
-        payment.setAmountMad(amountMad);
-        payment.setCurrency("MAD");
-        payment.setProvider("youcanpay");
-        payment.setProviderTransactionId(token.transactionId());
-        payment.setProviderTokenId(token.tokenId());
-        payment.setStatus(PaymentStatus.PENDING);
-        payment.setFailureReason(null);
-
-        Payment saved = paymentRepository.save(payment);
-        return toInitiateResponse(saved);
     }
 
     @Transactional(readOnly = true)
-    public PaymentResponse getPayment(Long bookingId, String email) {
-        Booking booking = findBooking(bookingId);
-        requireBookingOwner(booking, email);
-
-        Payment payment = paymentRepository.findByBookingId(bookingId)
-                .orElseThrow(() -> new PaymentException(HttpStatus.NOT_FOUND,
-                        "No payment has been started for this booking."));
-
+    public PaymentResponse getPayment(Long bookingId, String accessToken) {
+        Payment payment = paymentRepository.findByBookingId(bookingId).orElse(null);
+        requireBookingOwner(payment != null ? payment.getBooking() : findBooking(bookingId), accessToken);
+        if (payment == null) {
+            throw new PaymentException(HttpStatus.NOT_FOUND, "No payment has been started for this booking.");
+        }
         return toResponse(payment);
+    }
+
+    @Transactional
+    public void chooseCash(Long bookingId, String accessToken) {
+        Booking booking = lockBooking(bookingId);
+        requireBookingOwner(booking, accessToken);
+        if (booking.getStatus() == BookingStatus.CANCELLED) {
+            throw new PaymentException(HttpStatus.CONFLICT, "This booking is cancelled.");
+        }
+        requireUnsettled(paymentRepository.findByBookingId(bookingId).orElse(null));
+        booking.setPaymentMethod(PaymentMethod.CASH);
     }
 
     /**
@@ -113,11 +144,10 @@ public class PaymentService {
      * webhook body, then amount, currency and order id are checked before the
      * booking is confirmed.
      */
-    @Transactional
     public void handleWebhook(byte[] rawBody, String signature) {
         if (!paymentGateway.isConfigured()) {
             throw new PaymentException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Online payment is not configured. Set YOUCANPAY_PRIVATE_KEY.");
+                    "Online payment is unavailable.");
         }
         if (!paymentGateway.verifyWebhookSignature(rawBody, signature)) {
             throw new PaymentException(HttpStatus.UNAUTHORIZED, "Invalid YouCan Pay webhook signature.");
@@ -147,9 +177,21 @@ public class PaymentService {
         PaymentGateway.TransactionResult transaction = paymentGateway.isSandbox()
                 ? transactionFromWebhook(root, eventName, transactionId)
                 : paymentGateway.fetchTransaction(transactionId);
-        Payment payment = findPayment(transaction);
-        verifyTransaction(payment, transaction);
-        applyEvent(eventName, payment, transaction);
+        Long bookingId = parseOrderId(transaction.orderId());
+        if (bookingId == null) {
+            throw new PaymentException(HttpStatus.BAD_REQUEST, "Payment order mismatch.");
+        }
+        transactions.executeWithoutResult(tx -> {
+            Long knownBooking = paymentRepository.findBookingIdByTransactionId(transaction.id()).orElse(bookingId);
+            if (!knownBooking.equals(bookingId)) {
+                throw new PaymentException(HttpStatus.BAD_REQUEST, "Payment order mismatch.");
+            }
+            lockBooking(bookingId);
+            Payment payment = paymentRepository.findByBookingId(bookingId)
+                    .orElseThrow(() -> new PaymentException(HttpStatus.NOT_FOUND, "No payment found for this booking."));
+            verifyTransaction(payment, transaction);
+            applyEvent(eventName, payment, transaction);
+        });
     }
 
     private Booking findBooking(Long bookingId) {
@@ -157,49 +199,15 @@ public class PaymentService {
                 .orElseThrow(() -> new PaymentException(HttpStatus.NOT_FOUND, "Booking not found."));
     }
 
-    private void requireBookingOwner(Booking booking, String email) {
-        if (email == null || !booking.getUser().getEmail().equalsIgnoreCase(email)) {
-            throw new PaymentException(HttpStatus.FORBIDDEN,
-                    "This email does not match the booking.");
-        }
+    private Booking lockBooking(Long bookingId) {
+        return bookingRepository.findForUpdateById(bookingId)
+                .orElseThrow(() -> new PaymentException(HttpStatus.NOT_FOUND, "Booking not found."));
     }
 
-    private BigDecimal resolveAmount(Booking booking) {
-        if (booking.getTotalPriceMad() != null) {
-            return booking.getTotalPriceMad();
+    private void requireBookingOwner(Booking booking, String accessToken) {
+        if (!booking.permitsPaymentAccess(accessToken)) {
+            throw new PaymentException(HttpStatus.FORBIDDEN, "Payment access denied.");
         }
-
-        ServiceOption option = booking.getOption();
-        if (option.getPriceMad() == null) {
-            return null;
-        }
-
-        BigDecimal unitPrice = option.getPriceMad();
-        BigDecimal total = unitPrice.multiply(BigDecimal.valueOf(booking.getPeople()));
-        booking.setUnitPriceMad(unitPrice);
-        booking.setTotalPriceMad(total);
-        bookingRepository.save(booking);
-        return total;
-    }
-
-    private Payment findPayment(PaymentGateway.TransactionResult transaction) {
-        Payment payment = paymentRepository.findByProviderTransactionId(transaction.id())
-                .orElse(null);
-
-        if (payment == null) {
-            Long bookingId = parseOrderId(transaction.orderId());
-            if (bookingId != null) {
-                payment = paymentRepository.findByBookingId(bookingId).orElse(null);
-            }
-        }
-
-        if (payment == null) {
-            throw new PaymentException(HttpStatus.NOT_FOUND,
-                    "No payment found for transaction " + transaction.id());
-        }
-
-        payment.setProviderTransactionId(transaction.id());
-        return payment;
     }
 
     /**
@@ -272,9 +280,13 @@ public class PaymentService {
                         || payment.getStatus() == PaymentStatus.REFUNDED) {
                     return;
                 }
+                // A charge may settle after the guest has selected cash.
+                booking.setPaymentMethod(PaymentMethod.CARD);
                 payment.setStatus(PaymentStatus.PAID);
                 payment.setFailureReason(null);
-                booking.setStatus(BookingStatus.CONFIRMED);
+                if (booking.getStatus() != BookingStatus.CANCELLED) {
+                    booking.setStatus(BookingStatus.CONFIRMED);
+                }
             }
             case "transaction.failed" -> {
                 if (!"failed".equalsIgnoreCase(providerStatus)
@@ -294,7 +306,9 @@ public class PaymentService {
                     throw new PaymentException(HttpStatus.BAD_GATEWAY,
                             "YouCan Pay has not finalised the refund yet.");
                 }
-                if (payment.getStatus() == PaymentStatus.REFUNDED) {
+                if (payment.getStatus() == PaymentStatus.REFUNDED
+                        || (payment.getStatus() == PaymentStatus.PAID
+                        && !transaction.id().equals(payment.getProviderTransactionId()))) {
                     return;
                 }
                 payment.setStatus(PaymentStatus.REFUNDED);
@@ -306,8 +320,8 @@ public class PaymentService {
             }
         }
 
+        payment.setProviderTransactionId(transaction.id());
         paymentRepository.save(payment);
-        bookingRepository.save(booking);
     }
 
     private PaymentInitiateResponse toInitiateResponse(Payment payment) {
@@ -326,6 +340,7 @@ public class PaymentService {
 
     private PaymentResponse toResponse(Payment payment) {
         return PaymentResponse.builder()
+                .bookingStatus(payment.getBooking().getStatus().name())
                 .id(payment.getId())
                 .bookingId(payment.getBooking().getId())
                 .status(payment.getStatus().name())

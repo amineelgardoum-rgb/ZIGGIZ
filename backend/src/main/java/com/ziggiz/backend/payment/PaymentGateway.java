@@ -17,6 +17,10 @@ public interface PaymentGateway {
 
     boolean isConfigured();
 
+    default boolean checkoutAvailable() {
+        return isConfigured() && publicKey() != null && !publicKey().isBlank();
+    }
+
     String publicKey();
 
     boolean isSandbox();

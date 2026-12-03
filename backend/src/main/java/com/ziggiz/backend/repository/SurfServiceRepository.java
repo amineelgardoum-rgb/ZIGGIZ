@@ -21,9 +21,5 @@ public interface SurfServiceRepository extends JpaRepository<SurfService, Long> 
     @EntityGraph(attributePaths = "options")
     Optional<SurfService> findById(Long id);
 
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select s from SurfService s where s.name = :name")
-    Optional<SurfService> findForBookingByName(@org.springframework.data.repository.query.Param("name") String name);
-
     Optional<SurfService> findByName(String name);
 }

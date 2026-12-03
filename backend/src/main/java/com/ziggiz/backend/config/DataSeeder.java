@@ -15,6 +15,10 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -29,8 +33,8 @@ public class DataSeeder implements CommandLineRunner {
     @org.springframework.transaction.annotation.Transactional
     public void run(String... args) {
         seedAdmin();
-        seedServices();
-        seedReviews();
+        boolean newCatalogue = seedServices();
+        if (newCatalogue) seedReviews();
     }
 
     @org.springframework.beans.factory.annotation.Value("${app.admin-password:}")
@@ -57,7 +61,7 @@ public class DataSeeder implements CommandLineRunner {
      * when it is missing for that service. Prices and notes are never
      * overwritten.
      */
-    private void seedServices() {
+    private boolean seedServices() {
         // Prices come from the docs image: 1 EUR is listed alongside the MAD
         // price, so we charge the MAD value. Surf lessons and hostel stays are
         // "contact us for rates" on that sheet, therefore their options stay
@@ -133,28 +137,35 @@ public class DataSeeder implements CommandLineRunner {
                                         "Daily lessons, meals, stay & surf transfers — per person; Bonus 2-day trip", null)))
         );
 
+        Map<String, SurfService> existing = surfServiceRepository.findAll().stream()
+                .collect(Collectors.toMap(SurfService::getName, Function.identity()));
         for (ServiceSeed seed : seeds) {
-            SurfService service = surfServiceRepository.findByName(seed.name())
-                    .orElseGet(() -> surfServiceRepository.save(SurfService.builder()
-                            .name(seed.name())
-                            .requiresTime(seed.requiresTime())
-                            .description(seed.description())
-                            .image(seed.image())
-                            .build()));
+            SurfService service = existing.get(seed.name());
+            if (service == null) {
+                service = surfServiceRepository.save(SurfService.builder()
+                        .name(seed.name())
+                        .requiresTime(seed.requiresTime())
+                        .description(seed.description())
+                        .image(seed.image())
+                        .build());
+            }
+            Set<String> optionNames = service.getOptions().stream()
+                    .map(ServiceOption::getName).collect(Collectors.toSet());
 
             for (OptionSeed optionSeed : seed.options()) {
-                if (serviceOptionRepository.findByServiceIdAndName(service.getId(), optionSeed.name()).isPresent()) {
+                if (optionNames.contains(optionSeed.name())) {
                     continue;
                 }
-                serviceOptionRepository.save(ServiceOption.builder()
+                service.getOptions().add(serviceOptionRepository.save(ServiceOption.builder()
                         .name(optionSeed.name())
                         .note(optionSeed.note())
                         .priceMad(optionSeed.priceMad() != null ? new BigDecimal(optionSeed.priceMad()) : null)
                         .departureTimes(optionSeed.times())
                         .service(service)
-                        .build());
+                        .build()));
             }
         }
+        return existing.isEmpty();
     }
 
     private record ServiceSeed(String name, boolean requiresTime, String description, String image,
@@ -167,27 +178,14 @@ public class DataSeeder implements CommandLineRunner {
     private void seedReviews() {
         if (reviewRepository.count() > 0) return;
 
-        User sarah = userRepository.save(User.builder()
-                .fullName("Sarah M.")
-                .email("sarah@example.com")
-                .password("!")
-                .build());
-
-        User ahmed = userRepository.save(User.builder()
-                .fullName("Ahmed K.")
-                .email("ahmed@example.com")
-                .password("!")
-                .build());
-
-        User luca = userRepository.save(User.builder()
-                .fullName("Luca P.")
-                .email("luca@example.com")
-                .password("!")
-                .build());
+        User sarah = seedAuthor("Sarah M.", "sarah@example.com");
+        User ahmed = seedAuthor("Ahmed K.", "ahmed@example.com");
+        User luca = seedAuthor("Luca P.", "luca@example.com");
 
         reviewRepository.save(Review.builder()
                 .quote("Best surf experience I've ever had. The coaches were patient, the waves were perfect, and the vibe was unreal.")
                 .user(sarah)
+                .authorName("Sarah M.")
                 .authorRole("Travel Blogger")
                 .rating(5)
                 .displayed(true)
@@ -196,6 +194,7 @@ public class DataSeeder implements CommandLineRunner {
         reviewRepository.save(Review.builder()
                 .quote("The quad trip at sunset was insane — dunes, ocean views, and the best mint tea I've ever tasted.")
                 .user(ahmed)
+                .authorName("Ahmed K.")
                 .authorRole("Adventure Photographer")
                 .rating(5)
                 .displayed(true)
@@ -204,9 +203,15 @@ public class DataSeeder implements CommandLineRunner {
         reviewRepository.save(Review.builder()
                 .quote("Stayed in the hostel for a week and left with friends for life. The crew makes it feel like home.")
                 .user(luca)
+                .authorName("Luca P.")
                 .authorRole("Digital Nomad")
                 .rating(5)
                 .displayed(true)
                 .build());
+    }
+
+    private User seedAuthor(String name, String email) {
+        return userRepository.findByEmail(email).orElseGet(() -> userRepository.save(
+                User.builder().fullName(name).email(email).password("!").build()));
     }
 }

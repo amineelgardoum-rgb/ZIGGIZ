@@ -17,6 +17,9 @@ import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -29,11 +32,17 @@ public class YouCanPayGateway implements PaymentGateway {
     private final YouCanPayProperties properties;
     private final RestClient restClient;
 
-   @Autowired
-public YouCanPayGateway(YouCanPayProperties properties) {
-    this(properties, RestClient.builder());
-}
+    @Autowired
+    public YouCanPayGateway(YouCanPayProperties properties) {
+        this(properties, RestClient.builder().requestFactory(requestFactory()));
+    }
 
+    private static JdkClientHttpRequestFactory requestFactory() {
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
+        factory.setReadTimeout(Duration.ofSeconds(7));
+        return factory;
+    }
 
     YouCanPayGateway(YouCanPayProperties properties, RestClient.Builder builder) {
         this.properties = properties;
@@ -111,7 +120,7 @@ public YouCanPayGateway(YouCanPayProperties properties) {
                     .retrieve()
                     .body(YouCanPayTransactionResponse.class);
 
-            if (response == null || response.getId() == null || response.getStatus() == null) {
+            if (response == null || !transactionId.equals(response.getId()) || response.getStatus() == null) {
                 throw new PaymentException(HttpStatus.BAD_GATEWAY,
                         "YouCan Pay returned an incomplete transaction.");
             }
@@ -128,6 +137,8 @@ public YouCanPayGateway(YouCanPayProperties properties) {
                     currency,
                     response.getOrderId()
             );
+        } catch (NumberFormatException ex) {
+            throw new PaymentException(HttpStatus.BAD_GATEWAY, "YouCan Pay returned an invalid amount.", ex);
         } catch (RestClientResponseException ex) {
             log.warn("YouCan Pay transaction lookup failed with status {}",
                     ex.getStatusCode().value());

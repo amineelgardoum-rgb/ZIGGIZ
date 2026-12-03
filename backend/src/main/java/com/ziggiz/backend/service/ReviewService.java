@@ -1,5 +1,6 @@
 package com.ziggiz.backend.service;
 
+import com.ziggiz.backend.dto.ListWindow;
 import com.ziggiz.backend.dto.ReviewRequest;
 import com.ziggiz.backend.dto.ReviewResponse;
 import com.ziggiz.backend.model.Review;
@@ -7,6 +8,8 @@ import com.ziggiz.backend.model.User;
 import com.ziggiz.backend.repository.ReviewRepository;
 import com.ziggiz.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,30 +24,27 @@ public class ReviewService {
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
-    public List<ReviewResponse> getDisplayedReviews() {
-        return reviewRepository.findByDisplayedTrue().stream()
+    public List<ReviewResponse> getDisplayedReviews(ListWindow window) {
+        return reviewRepository.findByDisplayedTrueAndIdGreaterThanOrderByIdAsc(window.afterId(), window.queryLimit()).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
-    public List<ReviewResponse> getAllReviews() {
-        return reviewRepository.findAll().stream()
+    public List<ReviewResponse> getAllReviews(ListWindow window) {
+        return reviewRepository.findByIdGreaterThanOrderByIdAsc(window.afterId(), window.queryLimit()).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
+    @Retryable(includes = DuplicateKeyException.class, maxRetries = 1, delay = 0)
     @Transactional
     public ReviewResponse createReview(ReviewRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseGet(() -> userRepository.save(User.builder()
-                        .fullName(request.getName())
-                        .email(request.getEmail())
-                        .password("!")
-                        .build()));
+        User user = userRepository.findOrCreateGuest(request.getEmail(), request.getName());
 
         Review review = Review.builder()
                 .user(user)
+                .authorName(request.getName())
                 .quote(request.getQuote())
                 .authorRole(request.getRole())
                 .rating(5)
@@ -82,7 +82,7 @@ public class ReviewService {
                 .id(review.getId())
                 .quote(review.getQuote())
                 .userId(user.getId())
-                .authorName(user.getFullName())
+                .authorName(review.getAuthorName() != null ? review.getAuthorName() : user.getFullName())
                 .authorRole(review.getAuthorRole())
                 .rating(review.getRating())
                 .displayed(review.getDisplayed())

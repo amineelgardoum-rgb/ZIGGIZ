@@ -23,6 +23,8 @@ public class Review {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    private String authorName;
+
     private String authorRole;
 
     @Column(nullable = false)

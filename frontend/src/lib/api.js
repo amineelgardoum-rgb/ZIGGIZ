@@ -26,7 +26,7 @@ async function request(url, options = {}) {
       throw new ApiError('http', message, response.status);
     }
 
-    return await response.json();
+    return response.status === 204 ? null : await response.json();
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (err?.name === 'AbortError') throw new ApiError('timeout', 'Request timed out');
@@ -60,26 +60,34 @@ export function getPaymentAvailability() {
   return request(`${API_BASE}/api/payments/availability`);
 }
 
-export async function initiatePayment(bookingId, email) {
+export async function initiatePayment(bookingId, email, accessToken) {
   return request(`${API_BASE}/api/payments/bookings/${bookingId}/initiate`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(accessToken && { 'X-Booking-Token': accessToken }) },
     body: JSON.stringify({ email }),
   });
 }
 
-export async function getPaymentStatus(bookingId, email) {
-  return request(
-    `${API_BASE}/api/payments/bookings/${bookingId}?email=${encodeURIComponent(email)}`
-  );
+export async function chooseCash(bookingId, email, accessToken) {
+  return request(`${API_BASE}/api/payments/bookings/${bookingId}/cash`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(accessToken && { 'X-Booking-Token': accessToken }) },
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function getPaymentStatus(bookingId, accessToken) {
+  return request(`${API_BASE}/api/payments/bookings/${bookingId}`, {
+    headers: { 'X-Booking-Token': accessToken },
+  });
 }
 
 export async function fetchServices() {
   return request(`${API_BASE}/api/services`);
 }
 
-export async function fetchReviews() {
-  return request(`${API_BASE}/api/reviews`);
+export async function fetchReviews(after = 0, limit = 12) {
+  return request(`${API_BASE}/api/reviews?after=${after}&limit=${limit}`);
 }
 
 export async function submitReview(data) {

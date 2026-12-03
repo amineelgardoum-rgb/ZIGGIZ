@@ -1,5 +1,6 @@
 package com.ziggiz.backend.service;
 
+import com.ziggiz.backend.dto.ListWindow;
 import com.ziggiz.backend.dto.ReviewRequest;
 import com.ziggiz.backend.dto.ReviewResponse;
 import com.ziggiz.backend.model.Review;
@@ -11,9 +12,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Limit;
 
 import java.util.Arrays;
 import java.util.List;
@@ -44,7 +47,7 @@ class ReviewServiceTest {
     @Mock
     private ReviewRepository reviewRepository;
 
-    @Mock
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
     private UserRepository userRepository;
 
     @InjectMocks
@@ -88,11 +91,11 @@ class ReviewServiceTest {
                     .displayed(true) // This one is approved
                     .build();
 
-            when(reviewRepository.findByDisplayedTrue())
+            when(reviewRepository.findByDisplayedTrueAndIdGreaterThanOrderByIdAsc(0L, Limit.unlimited()))
                     .thenReturn(Arrays.asList(displayedReview));
 
             // ACT
-            List<ReviewResponse> reviews = reviewService.getDisplayedReviews();
+            List<ReviewResponse> reviews = reviewService.getDisplayedReviews(new ListWindow(null, null));
 
             // ASSERT
             assertEquals(1, reviews.size());
@@ -103,10 +106,10 @@ class ReviewServiceTest {
         @DisplayName("should return empty list when no reviews are displayed")
         void getDisplayedReviews_whenNoneDisplayed_returnsEmptyList() {
             // ARRANGE
-            when(reviewRepository.findByDisplayedTrue()).thenReturn(Arrays.asList());
+            when(reviewRepository.findByDisplayedTrueAndIdGreaterThanOrderByIdAsc(0L, Limit.unlimited())).thenReturn(Arrays.asList());
 
             // ACT
-            List<ReviewResponse> reviews = reviewService.getDisplayedReviews();
+            List<ReviewResponse> reviews = reviewService.getDisplayedReviews(new ListWindow(null, null));
 
             // ASSERT
             assertNotNull(reviews);
@@ -138,11 +141,11 @@ class ReviewServiceTest {
                     .displayed(true)
                     .build();
 
-            when(reviewRepository.findAll())
+            when(reviewRepository.findByIdGreaterThanOrderByIdAsc(0L, Limit.unlimited()))
                     .thenReturn(Arrays.asList(hiddenReview, visibleReview));
 
             // ACT
-            List<ReviewResponse> reviews = reviewService.getAllReviews();
+            List<ReviewResponse> reviews = reviewService.getAllReviews(new ListWindow(null, null));
 
             // ASSERT
             assertEquals(2, reviews.size(), "Should return ALL reviews, not just displayed");

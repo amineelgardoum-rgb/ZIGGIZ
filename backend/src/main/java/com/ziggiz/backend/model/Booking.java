@@ -1,15 +1,21 @@
 package com.ziggiz.backend.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.UUID;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 @Entity
-@Table(name = "bookings")
+@Table(name = "bookings", indexes = @Index(name = "ix_booking_slot", columnList = "option_id, date, session_time, status"))
 @Setter
 @Getter
 @Builder
@@ -33,6 +39,7 @@ public class Booking {
     @Column(nullable = false)
     private LocalDate date;
 
+    @Column(name = "session_time")
     private LocalTime sessionTime;
 
     @Column(nullable = false)
@@ -50,13 +57,37 @@ public class Booking {
     private BigDecimal totalPriceMad;
 
     /**
-     * Customer details are derived from this user instead of being copied
-     * into every booking row.
+     * The user supplies the contact email. New bookings snapshot the submitted guest name.
      */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     @ToString.Exclude
     private User user;
+
+    private String customerName;
+
+    @JsonIgnore
+    @Column(length = 64, updatable = false)
+    private String paymentAccessHash;
+
+    public String issuePaymentToken() {
+        String token = UUID.randomUUID().toString();
+        paymentAccessHash = HexFormat.of().formatHex(hash(token));
+        return token;
+    }
+
+    public boolean permitsPaymentAccess(String token) {
+        return paymentAccessHash != null && token != null && token.length() == 36
+                && MessageDigest.isEqual(HexFormat.of().parseHex(paymentAccessHash), hash(token));
+    }
+
+    private static byte[] hash(String token) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
 
     private String message;
 

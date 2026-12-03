@@ -1,6 +1,5 @@
 package com.ziggiz.backend.service;
 
-import com.ziggiz.backend.dto.PaymentInitiateRequest;
 import com.ziggiz.backend.dto.PaymentInitiateResponse;
 import com.ziggiz.backend.dto.PaymentResponse;
 import com.ziggiz.backend.model.Booking;
@@ -23,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -56,6 +56,7 @@ class PaymentServiceTest {
 
     private PaymentService paymentService;
     private Booking booking;
+    private String accessToken;
     private ServiceOption option;
 
     @BeforeEach
@@ -64,7 +65,8 @@ class PaymentServiceTest {
                 paymentRepository,
                 bookingRepository,
                 paymentGateway,
-                new ObjectMapper()
+                new ObjectMapper(),
+                TransactionOperations.withoutTransaction()
         );
 
         User user = User.builder()
@@ -98,14 +100,16 @@ class PaymentServiceTest {
                 .status(BookingStatus.PENDING)
                 .paymentMethod(PaymentMethod.CARD)
                 .build();
+        accessToken = booking.issuePaymentToken();
     }
 
     @Test
     @DisplayName("initiate payment creates a pending payment and returns the token")
     void initiatePayment_whenConfigured_returnsTokenAndPersistsPendingPayment() {
-        when(paymentGateway.isConfigured()).thenReturn(true);
+        when(paymentGateway.checkoutAvailable()).thenReturn(true);
         when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
         when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.empty());
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
         when(paymentGateway.tokenize(eq("booking-42"), any(BigDecimal.class)))
                 .thenReturn(new PaymentGateway.TokenizeResult("tx-1", "token-1"));
         when(paymentRepository.save(any(Payment.class))).thenAnswer(invocation -> {
@@ -116,7 +120,7 @@ class PaymentServiceTest {
         when(paymentGateway.publicKey()).thenReturn("public-key");
         when(paymentGateway.isSandbox()).thenReturn(true);
 
-        PaymentInitiateResponse response = paymentService.initiatePayment(42L, request("john@example.com"));
+        PaymentInitiateResponse response = paymentService.initiatePayment(42L, accessToken);
 
         assertEquals(99L, response.getPaymentId());
         assertEquals(42L, response.getBookingId());
@@ -140,10 +144,10 @@ class PaymentServiceTest {
     @Test
     @DisplayName("initiate payment rejects an unconfigured gateway")
     void initiatePayment_whenNotConfigured_returnsServiceUnavailable() {
-        when(paymentGateway.isConfigured()).thenReturn(false);
+        when(paymentGateway.checkoutAvailable()).thenReturn(false);
 
         PaymentException exception = assertThrows(PaymentException.class,
-                () -> paymentService.initiatePayment(42L, request("john@example.com")));
+                () -> paymentService.initiatePayment(42L, accessToken));
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
         verifyNoInteractions(bookingRepository, paymentRepository);
@@ -151,15 +155,30 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("initiate payment rejects an email that does not own the booking")
-    void initiatePayment_whenEmailDoesNotMatchBooking_returnsForbidden() {
-        when(paymentGateway.isConfigured()).thenReturn(true);
+    @DisplayName("initiate payment requires the booking token")
+    void initiatePayment_whenTokenMissing_returnsForbidden() {
+        when(paymentGateway.checkoutAvailable()).thenReturn(true);
         when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
 
         PaymentException exception = assertThrows(PaymentException.class,
-                () -> paymentService.initiatePayment(42L, request("other@example.com")));
+                () -> paymentService.initiatePayment(42L, null));
 
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
+        verify(paymentGateway, never()).tokenize(any(), any());
+    }
+
+    @Test
+    void bookingCreatedBeforeTokensRequiresAssistedCheckout() {
+        booking.setPaymentAccessHash(null);
+        when(paymentGateway.checkoutAvailable()).thenReturn(true);
+        when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(PaymentException.class,
+                () -> paymentService.initiatePayment(42L, null)).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(PaymentException.class,
+                () -> paymentService.getPayment(42L, accessToken)).getStatus());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(PaymentException.class,
+                () -> paymentService.chooseCash(42L, null)).getStatus());
         verify(paymentGateway, never()).tokenize(any(), any());
     }
 
@@ -167,11 +186,11 @@ class PaymentServiceTest {
     @DisplayName("initiate payment rejects a cash-on-arrival booking")
     void initiatePayment_whenCashBooking_returnsBadRequest() {
         booking.setPaymentMethod(PaymentMethod.CASH);
-        when(paymentGateway.isConfigured()).thenReturn(true);
+        when(paymentGateway.checkoutAvailable()).thenReturn(true);
         when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
 
         PaymentException exception = assertThrows(PaymentException.class,
-                () -> paymentService.initiatePayment(42L, request("john@example.com")));
+                () -> paymentService.initiatePayment(42L, accessToken));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
         verify(paymentGateway, never()).tokenize(any(), any());
@@ -183,11 +202,11 @@ class PaymentServiceTest {
         booking.setUnitPriceMad(null);
         booking.setTotalPriceMad(null);
         option.setPriceMad(null);
-        when(paymentGateway.isConfigured()).thenReturn(true);
+        when(paymentGateway.checkoutAvailable()).thenReturn(true);
         when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
 
         PaymentException exception = assertThrows(PaymentException.class,
-                () -> paymentService.initiatePayment(42L, request("john@example.com")));
+                () -> paymentService.initiatePayment(42L, accessToken));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
         verify(paymentGateway, never()).tokenize(any(), any());
@@ -197,12 +216,12 @@ class PaymentServiceTest {
     @DisplayName("initiate payment rejects an already paid booking")
     void initiatePayment_whenAlreadyPaid_returnsConflict() {
         Payment payment = payment(PaymentStatus.PAID, "900.00");
-        when(paymentGateway.isConfigured()).thenReturn(true);
+        when(paymentGateway.checkoutAvailable()).thenReturn(true);
         when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
         when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         PaymentException exception = assertThrows(PaymentException.class,
-                () -> paymentService.initiatePayment(42L, request("john@example.com")));
+                () -> paymentService.initiatePayment(42L, accessToken));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
         verify(paymentGateway, never()).tokenize(any(), any());
@@ -213,14 +232,15 @@ class PaymentServiceTest {
     void initiatePayment_whenSnapshotMissing_recomputesAmount() {
         booking.setUnitPriceMad(null);
         booking.setTotalPriceMad(null);
-        when(paymentGateway.isConfigured()).thenReturn(true);
+        when(paymentGateway.checkoutAvailable()).thenReturn(true);
         when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
         when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.empty());
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
         when(paymentGateway.tokenize(eq("booking-42"), any(BigDecimal.class)))
                 .thenReturn(new PaymentGateway.TokenizeResult("tx-1", "token-1"));
         when(paymentRepository.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        paymentService.initiatePayment(42L, request("john@example.com"));
+        paymentService.initiatePayment(42L, accessToken);
 
         assertEquals(0, booking.getUnitPriceMad().compareTo(new BigDecimal("450.00")));
         assertEquals(0, booking.getTotalPriceMad().compareTo(new BigDecimal("900.00")));
@@ -232,10 +252,9 @@ class PaymentServiceTest {
     @DisplayName("get payment returns the stored payment for the booking owner")
     void getPayment_whenFound_returnsPayment() {
         Payment payment = payment(PaymentStatus.PENDING, "900.00");
-        when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
         when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
-        PaymentResponse response = paymentService.getPayment(42L, "john@example.com");
+        PaymentResponse response = paymentService.getPayment(42L, accessToken);
 
         assertEquals(payment.getId(), response.getId());
         assertEquals(42L, response.getBookingId());
@@ -250,7 +269,7 @@ class PaymentServiceTest {
         when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.empty());
 
         PaymentException exception = assertThrows(PaymentException.class,
-                () -> paymentService.getPayment(42L, "john@example.com"));
+                () -> paymentService.getPayment(42L, accessToken));
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
     }
@@ -276,14 +295,14 @@ class PaymentServiceTest {
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("paid", "900.00", "MAD", "booking-42"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         paymentService.handleWebhook(webhookBody("transaction.paid"), "signature");
 
         assertEquals(PaymentStatus.PAID, payment.getStatus());
         assertEquals(BookingStatus.CONFIRMED, booking.getStatus());
         verify(paymentRepository).save(payment);
-        verify(bookingRepository).save(booking);
     }
 
     @Test
@@ -293,7 +312,8 @@ class PaymentServiceTest {
         when(paymentGateway.isConfigured()).thenReturn(true);
         when(paymentGateway.isSandbox()).thenReturn(true);
         when(paymentGateway.verifyWebhookSignature(any(byte[].class), eq("signature"))).thenReturn(true);
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         paymentService.handleWebhook(
                 sandboxWebhookBody("transaction.paid", "90000", "MAD", "booking-42"),
@@ -312,7 +332,8 @@ class PaymentServiceTest {
         when(paymentGateway.isConfigured()).thenReturn(true);
         when(paymentGateway.isSandbox()).thenReturn(true);
         when(paymentGateway.verifyWebhookSignature(any(byte[].class), eq("signature"))).thenReturn(true);
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         PaymentException exception = assertThrows(PaymentException.class,
                 () -> paymentService.handleWebhook(
@@ -333,7 +354,8 @@ class PaymentServiceTest {
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("paid", "900.00", "MAD", "booking-42"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         paymentService.handleWebhook(webhookBody("transaction.paid"), "signature");
 
@@ -348,7 +370,8 @@ class PaymentServiceTest {
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("failed", "900.00", "MAD", "booking-42"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         paymentService.handleWebhook(webhookBody("transaction.failed"), "signature");
 
@@ -356,7 +379,6 @@ class PaymentServiceTest {
         assertNotNull(payment.getFailureReason());
         assertEquals(BookingStatus.PENDING, booking.getStatus());
         verify(paymentRepository).save(payment);
-        verify(bookingRepository).save(booking);
     }
 
     @Test
@@ -367,14 +389,14 @@ class PaymentServiceTest {
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("refunded", "900.00", "MAD", "booking-42"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         paymentService.handleWebhook(webhookBody("transaction.refunded"), "signature");
 
         assertEquals(PaymentStatus.REFUNDED, payment.getStatus());
         assertEquals(BookingStatus.CANCELLED, booking.getStatus());
         verify(paymentRepository).save(payment);
-        verify(bookingRepository).save(booking);
     }
 
     @Test
@@ -384,7 +406,8 @@ class PaymentServiceTest {
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("paid", "899.00", "MAD", "booking-42"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         PaymentException exception = assertThrows(PaymentException.class,
                 () -> paymentService.handleWebhook(webhookBody("transaction.paid"), "signature"));
@@ -402,7 +425,8 @@ class PaymentServiceTest {
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("paid", "900.00", "USD", "booking-42"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         PaymentException exception = assertThrows(PaymentException.class,
                 () -> paymentService.handleWebhook(webhookBody("transaction.paid"), "signature"));
@@ -414,11 +438,10 @@ class PaymentServiceTest {
     @Test
     @DisplayName("webhook rejects a transaction for a different order")
     void handleWebhook_whenOrderMismatch_returnsBadRequest() {
-        Payment payment = payment(PaymentStatus.PENDING, "900.00");
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("paid", "900.00", "MAD", "booking-99"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(paymentRepository.findBookingIdByTransactionId("tx-1")).thenReturn(Optional.of(42L));
 
         PaymentException exception = assertThrows(PaymentException.class,
                 () -> paymentService.handleWebhook(webhookBody("transaction.paid"), "signature"));
@@ -445,7 +468,8 @@ class PaymentServiceTest {
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("pending", "900.00", "MAD", "booking-42"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.of(payment));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         PaymentException exception = assertThrows(PaymentException.class,
                 () -> paymentService.handleWebhook(webhookBody("transaction.paid"), "signature"));
@@ -461,7 +485,8 @@ class PaymentServiceTest {
         stubAuthenticWebhook();
         when(paymentGateway.fetchTransaction("tx-1"))
                 .thenReturn(transaction("paid", "900.00", "MAD", "booking-42"));
-        when(paymentRepository.findByProviderTransactionId("tx-1")).thenReturn(Optional.empty());
+        payment.setProviderTransactionId("tokenization-tx");
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
         when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
 
         paymentService.handleWebhook(webhookBody("transaction.paid"), "signature");
@@ -471,8 +496,37 @@ class PaymentServiceTest {
         assertEquals(BookingStatus.CONFIRMED, booking.getStatus());
     }
 
-    private PaymentInitiateRequest request(String email) {
-        return PaymentInitiateRequest.builder().email(email).build();
+    @Test
+    void checkoutRefreshCannotOverwriteAConcurrentSettlement() {
+        when(paymentGateway.checkoutAvailable()).thenReturn(true);
+        when(bookingRepository.findById(42L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L))
+                .thenReturn(Optional.empty(), Optional.of(payment(PaymentStatus.PAID, "900.00")));
+        when(paymentGateway.tokenize(eq("booking-42"), any()))
+                .thenReturn(new PaymentGateway.TokenizeResult("tx-2", "token-2"));
+
+        PaymentException ex = assertThrows(PaymentException.class,
+                () -> paymentService.initiatePayment(42L, accessToken));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void latePaymentLeavesACancelledBookingCancelled() {
+        booking.setStatus(BookingStatus.CANCELLED);
+        Payment payment = payment(PaymentStatus.PENDING, "900.00");
+        stubAuthenticWebhook();
+        when(paymentGateway.fetchTransaction("tx-1"))
+                .thenReturn(transaction("paid", "900.00", "MAD", "booking-42"));
+        when(bookingRepository.findForUpdateById(42L)).thenReturn(Optional.of(booking));
+        when(paymentRepository.findByBookingId(42L)).thenReturn(Optional.of(payment));
+
+        paymentService.handleWebhook(webhookBody("transaction.paid"), "signature");
+
+        assertEquals(PaymentStatus.PAID, payment.getStatus());
+        assertEquals(BookingStatus.CANCELLED, booking.getStatus());
     }
 
     private Payment payment(PaymentStatus status, String amount) {

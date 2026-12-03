@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CreditCard, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Loader2, Lock, ShieldCheck } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
 const YOUCANPAY_SDK_URL = 'https://youcanpay.com/yp.js';
@@ -247,26 +247,24 @@ export default function PaymentForm({
     <div className="flex flex-col gap-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-ink-soft">
+          <span className="u-label">
             {r.paymentAmountDue || 'Amount due'}
           </span>
-          <p dir="ltr" className="mt-1 font-display text-3xl font-medium tracking-tight text-ink">
+          <p dir="ltr" className="mt-1 font-display text-3xl text-ink">
             {formatAmount(amountMad, currency)}
           </p>
         </div>
-        <div className="grid size-11 shrink-0 place-items-center rounded-full border border-hairline bg-sand-deep text-ocean">
-          <CreditCard className="size-5" />
-        </div>
+        <span className="text-[0.65rem] uppercase tracking-[0.16em] text-ink-soft">Card</span>
       </div>
 
-      <p className="text-sm leading-relaxed text-ink-soft">
+      <p className="text-[0.9375rem] leading-relaxed text-ink-soft">
         {r.paymentInstruction || 'Please enter your card details to complete the booking.'}
       </p>
 
       {succeeded ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-hairline bg-sand-deep/40 p-6 text-center">
-          <Loader2 className="size-6 animate-spin text-ocean" />
-          <p className="font-display text-xl font-medium text-ink">
+        <div className="flex flex-col gap-3 border border-hairline bg-sand-deep/40 p-5">
+          <Loader2 className="size-5 animate-spin text-ink-soft" />
+          <p className="font-display text-xl text-ink">
             {r.paymentConfirming || 'Confirming your payment…'}
           </p>
           <p className="text-sm text-ink-soft">
@@ -279,7 +277,7 @@ export default function PaymentForm({
           {sdkStatus === 'error' ? (
             <div
               role="alert"
-              className="flex flex-col items-center gap-3 rounded-2xl border border-coral/40 bg-coral/10 p-5 text-center"
+              className="flex flex-col gap-3 border border-coral/40 bg-coral/5 p-4"
             >
               <AlertCircle className="size-5 text-coral" />
               <p className="text-sm text-ink-soft">
@@ -288,7 +286,7 @@ export default function PaymentForm({
               <button
                 type="button"
                 onClick={handleRetrySdk}
-                className="rounded-full border border-hairline bg-sand-deep px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean"
+                className="btn btn-outline self-start !px-5 !py-2.5"
               >
                 {r.paymentRetry || 'Try again'}
               </button>
@@ -296,21 +294,21 @@ export default function PaymentForm({
           ) : mountStatus === 'error' ? (
             <div
               role="alert"
-              className="flex flex-col items-center gap-3 rounded-2xl border border-coral/40 bg-coral/10 p-5 text-center"
+              className="flex flex-col gap-3 border border-coral/40 bg-coral/5 p-4"
             >
               <AlertCircle className="size-5 text-coral" />
               <p className="text-sm text-ink-soft">{mountErrorMessage}</p>
               <button
                 type="button"
                 onClick={onCancel}
-                className="rounded-full border border-hairline bg-sand-deep px-5 py-2 text-xs font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean"
+                className="btn btn-outline self-start !px-5 !py-2.5"
               >
                 {r.payOnArrivalInstead || 'Pay on arrival instead'}
               </button>
             </div>
           ) : (
             <>
-              <div className="relative min-h-[220px] overflow-hidden rounded-2xl border border-hairline bg-white p-3">
+              <div className="relative min-h-[220px] overflow-hidden border border-hairline bg-white p-3">
                 {showForm && (
                   <div ref={containerRef} className="min-h-[200px]" />
                 )}
@@ -322,7 +320,7 @@ export default function PaymentForm({
               </div>
 
               {payError && (
-                <p role="alert" className="text-center text-sm text-coral">
+                <p role="alert" className="text-sm text-coral">
                   {payError}
                 </p>
               )}
@@ -331,7 +329,7 @@ export default function PaymentForm({
                 type="button"
                 onClick={handlePay}
                 disabled={paying || mountStatus !== 'ready'}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-ocean-deep px-7 py-3.5 text-sm font-semibold uppercase tracking-[0.12em] text-foam transition-colors hover:bg-ocean disabled:cursor-not-allowed disabled:opacity-60"
+                className="btn btn-ink w-full disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {paying ? (
                   <>
@@ -347,7 +345,7 @@ export default function PaymentForm({
               </button>
 
               <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-soft">
-                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ocean" />
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ink-soft" />
                 <span>
                   {r.paymentSecureNote ||
                     'Your card is handled securely by YouCan Pay. Your booking is confirmed once payment clears.'}
@@ -363,7 +361,7 @@ export default function PaymentForm({
           type="button"
           onClick={onCancel}
           disabled={paying}
-          className="w-full rounded-full border border-hairline bg-sand-deep py-3 text-sm font-semibold uppercase tracking-[0.12em] text-ink transition-colors hover:border-ocean hover:text-ocean disabled:opacity-50"
+          className="btn btn-outline w-full disabled:opacity-50"
         >
           {r.payOnArrivalInstead || 'Pay on arrival instead'}
         </button>

@@ -24,6 +24,8 @@ only exposed surface is the frontend.
 The resource names above are specific to this subscription. A fresh deployment
 must pick globally unique ACR, SQL Server, and Key Vault names.
 
+For the 3 December 2026 database upgrade, production row counts, verification and recovery steps, see the [backend verification report](docs/BACKEND_VERIFICATION.md).
+
 ## 2. Architecture
 
 ```mermaid

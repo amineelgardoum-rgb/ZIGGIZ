@@ -3,6 +3,7 @@ package com.ziggiz.backend.service;
 import com.ziggiz.backend.dto.ServiceOptionResponse;
 import com.ziggiz.backend.dto.ServiceResponse;
 import com.ziggiz.backend.model.SurfService;
+import com.ziggiz.backend.model.ServiceOption;
 import com.ziggiz.backend.repository.SurfServiceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,13 +34,7 @@ public class SurfServiceService {
 
     private ServiceResponse toResponse(SurfService surfService) {
         List<ServiceOptionResponse> options = surfService.getOptions().stream()
-                .map(o -> ServiceOptionResponse.builder()
-                        .id(o.getId())
-                        .name(o.getName())
-                        .note(o.getNote())
-                        .priceMad(o.getPriceMad())
-                        .times(o.getTimes().isEmpty() ? null : o.getTimes())
-                        .build())
+                .map(this::toOptionResponse)
                 .collect(Collectors.toList());
 
         return ServiceResponse.builder()
@@ -49,6 +44,17 @@ public class SurfServiceService {
                 .image(surfService.getImage())
                 .requiresTime(surfService.isRequiresTime())
                 .options(options)
+                .build();
+    }
+
+    private ServiceOptionResponse toOptionResponse(ServiceOption option) {
+        List<String> times = option.getTimes();
+        return ServiceOptionResponse.builder()
+                .id(option.getId())
+                .name(option.getName())
+                .note(option.getNote())
+                .priceMad(option.getPriceMad())
+                .times(times.isEmpty() ? null : times)
                 .build();
     }
 }
