@@ -40,9 +40,9 @@ variable "container_app_env_name" {
 }
 
 variable "min_replicas" {
-  description = "Minimum replicas. 0 saves cost and matches the live app; 1 avoids cold starts."
+  description = "Minimum replicas. 1 keeps the app warm and avoids the ~20s cold start; set 0 to save cost."
   type        = number
-  default     = 0
+  default     = 1
 }
 
 variable "max_replicas" {

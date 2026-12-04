@@ -100,8 +100,8 @@ Production container settings:
 
 - External ingress, target port `8080`, HTTP only inside the app (TLS is
   terminated by ACA; `allow_insecure_connections = false`).
-- `min_replicas = 0`, `max_replicas = 2`, HTTP scale rule at 100 concurrent
-  requests.
+- `min_replicas = 1`, `max_replicas = 2`, HTTP scale rule at 100 concurrent
+  requests. One replica stays warm so visitors do not pay a cold start.
 - `startup_probe`, `readiness_probe`, `liveness_probe` on `/api/health`.
 - Secrets injected as encrypted Container App secrets. Key Vault stores the
   canonical values. See the Express limitation below.
@@ -295,24 +295,30 @@ If you later move to a standard Container Apps environment, switch the
 ## 9. Operations and cost
 
 - **Logs:** `az containerapp logs show -n ziggiz-app -g ziggiz-prod-rg --tail 200`.
+- **Schema:** Flyway migrations live in `backend/src/main/resources/db/migration`.
+  Production is baselined at `V1`; add `V2`, `V3`, ... for every entity change.
+  `ddl-auto=validate` fails startup if the entities and schema diverge.
 - **Connection pool:** Hikari starts with `minimum-idle=0`; idle connections
   are retired after 60 seconds, so a quiet app holds no Azure SQL sessions.
   `max-lifetime` is 20 minutes, below Azure SQL's 30-minute idle cutoff. The
   pool is capped at 5 connections per replica (10 across two replicas).
-- **Scale:** `min_replicas = 0` keeps a quiet app cheap; raise `max_replicas` or
-  lower `concurrent_requests` if traffic grows.
+- **Scale:** `min_replicas = 1` keeps one replica warm around the clock, which
+  removes the scale-to-zero cold start. Raise `max_replicas` or lower
+  `concurrent_requests` if traffic grows. Set `min_replicas = 0` only if the
+  first-hit wait matters less than the cost.
 - **Cost:** ACA consumption (0.5 vCPU / 1 GiB), Basic ACR, Basic SQL (flat
-  monthly cost, 2 GB), and 30-day Log Analytics retention. The Key Vault and Log
-  Analytics costs are negligible at this scale.
+  monthly cost, 2 GB), and 30-day Log Analytics retention. One always-warm
+  replica is roughly **$33/month** before the monthly free grant; scale-to-zero
+  removes that but adds the cold start back.
 - **Static assets:** served from the JAR with long-lived immutable caching for
   `/assets/**`; images use a 30-day cache. JavaScript is gzip-compressed
   (`text/javascript` is in the compression mime list) and the hero/destination
   images are WebP. For very high traffic, move images to Blob Storage + CDN.
-- **Cold start:** `min_replicas = 0` means the first request after idle pays for
-  image pull plus Spring Boot startup. The observed startup is about 23 seconds,
-  with Hibernate's `ddl-auto=update` taking a large share. Set
-  `min_replicas = 1` or add a warm-up ping if first-hit latency matters; moving
-  schema management to Flyway and removing `ddl-auto=update` shortens startup.
+- **Cold start:** with `min_replicas = 1` the app is already running, so there
+  is no scale-to-zero wait. On deploy or restart, Spring Boot still starts from
+  scratch; Flyway now owns schema changes and `ddl-auto=validate` only checks
+  them, instead of the previous `ddl-auto=update` scan and DDL pass. If you set
+  `min_replicas = 0`, the first request after idle pays that startup cost.
 
 ## 10. Troubleshooting
 
@@ -325,7 +331,7 @@ If you later move to a standard Container Apps environment, switch the
 | `The data types time and datetime are incompatible` | Hibernate binds `LocalTime` as datetime. The slot query uses a native `CAST(:sessionTime AS time)`. |
 | Admin login 401 | Check the `admin-password` ACA secret matches the seeded password; the seeder updates the admin hash on boot when it differs. |
 | App unhealthy after `terraform apply` | The image does not exist yet. Complete 5.4/5.5. |
-| First visit after idle is slow | Scale-to-zero cold start plus Hibernate schema update; see section 9. |
+| First visit after idle is slow | Only happens when `min_replicas = 0`; see section 9. |
 
 ## 11. Security hardening roadmap
 
@@ -335,7 +341,8 @@ If you later move to a standard Container Apps environment, switch the
    identity instead of injected ACA secret values.
 3. Restrict SQL networking (private endpoint or VNet integration) instead of
    the `AllowAzureServices` firewall rule.
-4. Replace `spring.jpa.hibernate.ddl-auto=update` with Flyway migrations.
+4. Add a new Flyway migration for every entity change; never edit an applied
+   migration or re-enable `ddl-auto=update`.
 5. Rotate the SQL, JWT, and admin secrets; keep only hashes/Key Vault values.
 6. Enable YouCan Pay only after real keys and webhook signature verification are
    configured.
