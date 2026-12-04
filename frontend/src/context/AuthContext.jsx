@@ -34,12 +34,16 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => (readStoredToken() ? readStoredUser() : null));
 
   useEffect(() => {
-    if (token && user) {
-      localStorage.setItem('auth_token', token);
-      localStorage.setItem('auth_user', JSON.stringify(user));
-    } else {
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('auth_user');
+    try {
+      if (token && user) {
+        localStorage.setItem('auth_token', token);
+        localStorage.setItem('auth_user', JSON.stringify(user));
+      } else {
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('auth_user');
+      }
+    } catch {
+      // Keep the current session in memory when browser storage is unavailable.
     }
   }, [token, user]);
 

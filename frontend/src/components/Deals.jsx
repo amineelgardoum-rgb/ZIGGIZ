@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { goTo } from '../hooks/useLenis';
+import { FadeRise, MediaSettle, WordsRise } from './RevealText';
 
 const RETREAT_PHOTOS = [
   '/images/surf/surf3.jpeg',
@@ -24,7 +25,10 @@ export default function Deals() {
       meta: `${stay.value} ${stay.unit}`,
       badge: stay.bonus,
       price: retreat.priceOnRequest,
-      href: '/reservation?category=retreat',
+      href: `/reservation?${new URLSearchParams({
+        category: 'retreat',
+        option: `${stay.value}-Day Blissful Retreat`,
+      })}`,
       img: RETREAT_PHOTOS[i],
       alt: retreatPhotoAlts[i] || p.title,
     })),
@@ -43,11 +47,13 @@ export default function Deals() {
   return (
     <section id="retreats" aria-labelledby="deals-title" className="wrap py-16 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-2xl text-center">
-        <p className="u-label">{p.eyebrow}</p>
-        <h2 id="deals-title" className="type-h2 mt-3">
-          {p.title}
-        </h2>
-        <p className="body-copy mx-auto mt-4 max-w-xl">{p.subtitle}</p>
+        <FadeRise as="p" className="u-label">
+          {p.eyebrow}
+        </FadeRise>
+        <WordsRise id="deals-title" text={p.title} as="h2" className="type-h2 mt-3" />
+        <FadeRise className="body-copy mx-auto mt-4 max-w-xl" delay={0.18}>
+          {p.subtitle}
+        </FadeRise>
       </div>
 
       <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:mt-12 lg:grid-cols-4 lg:gap-6">
@@ -59,13 +65,15 @@ export default function Deals() {
             className="card-hover group flex flex-col overflow-hidden rounded-2xl border border-hairline bg-white"
           >
             <div className="relative aspect-[4/3] overflow-hidden bg-ghost">
-              <img
-                src={card.img}
-                alt={card.alt}
-                loading="lazy"
-                decoding="async"
-                className="card-hover-media h-full w-full object-cover"
-              />
+              <MediaSettle as="div" className="h-full w-full" scale={1.035}>
+                <img
+                  src={card.img}
+                  alt={card.alt}
+                  loading="lazy"
+                  decoding="async"
+                  className="card-hover-media h-full w-full object-cover"
+                />
+              </MediaSettle>
               <span className="absolute end-3 top-3 max-w-[85%] rounded-full bg-coral px-3 py-1.5 text-[0.6rem] font-semibold uppercase leading-tight tracking-[0.1em] text-white shadow-[0_10px_20px_-12px_rgba(232,93,42,0.9)]">
                 {card.badge}
               </span>

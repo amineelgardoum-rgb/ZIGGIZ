@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext';
+import { FadeRise, RiseGroup, RiseItem, WordsRise } from './RevealText';
 
 function WaveArt() {
   return (
@@ -77,18 +78,20 @@ export default function HowItWorks() {
     <section id="how" aria-labelledby="how-title" className="bg-sand-deep py-16 sm:py-20 lg:py-24">
       <div className="wrap">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="u-label">{p.eyebrow}</p>
-          <h2 id="how-title" className="type-h2 mt-3">
-            {p.title}
-          </h2>
-          <p className="body-copy mx-auto mt-4 max-w-xl">{p.subtitle}</p>
+          <FadeRise as="p" className="u-label">
+            {p.eyebrow}
+          </FadeRise>
+          <WordsRise id="how-title" text={p.title} as="h2" className="type-h2 mt-3" />
+          <FadeRise className="body-copy mx-auto mt-4 max-w-xl" delay={0.18}>
+            {p.subtitle}
+          </FadeRise>
         </div>
 
-        <div className="mt-10 grid gap-10 sm:grid-cols-3 sm:gap-8 lg:mt-14">
+        <RiseGroup className="mt-10 grid gap-10 sm:grid-cols-3 sm:gap-8 lg:mt-14" stagger={0.09}>
           {p.steps.map((step, i) => {
             const Art = ART[i];
             return (
-              <div key={step.title} className="text-center">
+              <RiseItem key={step.title} className="text-center">
                 <div className="mx-auto grid size-28 place-items-center rounded-full border border-ocean/15 bg-white text-ocean shadow-[0_18px_40px_-32px_rgba(15,42,61,0.5)]">
                   <Art />
                 </div>
@@ -97,10 +100,10 @@ export default function HowItWorks() {
                 <p className="mx-auto mt-3 max-w-xs text-[0.9375rem] leading-relaxed text-ink-soft">
                   {step.body}
                 </p>
-              </div>
+              </RiseItem>
             );
           })}
-        </div>
+        </RiseGroup>
 
         <div className="mt-10 text-center">
           <Link to="/reservation" className="btn btn-ink">

@@ -40,15 +40,15 @@ variable "container_app_env_name" {
 }
 
 variable "min_replicas" {
-  description = "Minimum replicas. 1 avoids cold starts; 0 saves cost."
+  description = "Minimum replicas. 0 saves cost and matches the live app; 1 avoids cold starts."
   type        = number
-  default     = 1
+  default     = 0
 }
 
 variable "max_replicas" {
   description = "Maximum replicas for the HTTP scale rule."
   type        = number
-  default     = 3
+  default     = 2
 }
 
 variable "sql_server_name" {

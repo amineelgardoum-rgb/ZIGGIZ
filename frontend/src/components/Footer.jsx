@@ -3,6 +3,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { goTo } from '../hooks/useLenis';
 import Logo from './Logo';
 import Visit from './Visit';
+import { FadeRise, WordsRise } from './RevealText';
 
 const NAV_IDS = ['visit', 'retreats', 'trips', 'house'];
 const PAYMENTS = ['Visa', 'Mastercard', 'YouCan Pay', 'Cash'];
@@ -17,11 +18,16 @@ export default function Footer() {
       <section className="bg-coral text-foam">
         <div className="wrap pb-14 pt-16 sm:pt-20 lg:pb-16 lg:pt-24">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
-            <h2 id="closing-cta" className="type-h2 text-foam lg:col-span-7">
-              {close.title}
-            </h2>
+            <WordsRise
+              id="closing-cta"
+              text={close.title}
+              as="h2"
+              className="type-h2 text-foam lg:col-span-7"
+            />
             <div className="lg:col-span-5 lg:pt-2">
-              <p className="text-[1.0625rem] leading-relaxed text-foam/85">{close.line}</p>
+              <FadeRise className="text-[1.0625rem] leading-relaxed text-foam/85" delay={0.15}>
+                {close.line}
+              </FadeRise>
               <Link to="/reservation" className="btn btn-light mt-6">
                 {close.cta}
                 <span aria-hidden="true" className="btn-arrow">
@@ -31,9 +37,15 @@ export default function Footer() {
             </div>
           </div>
 
-          <p aria-hidden="true" className="name-moment mt-10 select-none text-foam lg:mt-14">
+          <FadeRise
+            as="p"
+            aria-hidden="true"
+            className="name-moment mt-10 select-none text-foam lg:mt-14"
+            y={36}
+            duration={1}
+          >
             {close.name}
-          </p>
+          </FadeRise>
         </div>
       </section>
 

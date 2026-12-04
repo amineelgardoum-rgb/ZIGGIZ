@@ -34,9 +34,8 @@ export default function ActionBar() {
   return (
     <nav
       aria-label={t.nav.book}
-      className={`fixed inset-x-3 bottom-3 z-50 transition-transform duration-300 md:hidden ${
-        visible ? 'translate-y-0' : 'translate-y-[150%]'
-      }`}
+      inert={!visible}
+      className="booking-action-bar fixed inset-x-3 bottom-3 z-50 md:hidden"
     >
       <Link
         to="/reservation"

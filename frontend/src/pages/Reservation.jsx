@@ -66,6 +66,25 @@ function clampIndex(value, max) {
   return Number.isFinite(n) && n >= 0 && n <= max ? n : 0;
 }
 
+function findRequestedOption(services, params) {
+  const service = params.get('category') === 'retreat' ? 'surf retreats' : params.get('service')?.toLowerCase();
+  const option = params.get('option');
+  if (option) {
+    return services.findIndex((entry) => entry.service.toLowerCase() === service && entry.option === option);
+  }
+
+  const defaultOption = FALLBACK_ENTRIES.find((entry) => entry.service.toLowerCase() === service);
+  const fallback = defaultOption || FALLBACK_ENTRIES[clampIndex(service, FALLBACK_ENTRIES.length - 1)];
+  const fallbackIndex = services.findIndex((entry) =>
+    entry.service === fallback.service && entry.option === fallback.option
+  );
+  const requested = services.findIndex((entry) => entry.service.toLowerCase() === service);
+  if (requested >= 0 || SERVICE_ORDER.some((name) => name.toLowerCase() === service)) {
+    return defaultOption && fallbackIndex >= 0 ? fallbackIndex : requested;
+  }
+  return Math.max(0, fallbackIndex);
+}
+
 function todayISO() {
   const now = new Date();
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -85,18 +104,8 @@ export default function Reservation() {
   const { t } = useI18n();
   const [params] = useSearchParams();
   const [services, setServices] = useState(FALLBACK_ENTRIES);
-  const requestedService = params.get('service');
   const requestedDate = params.get('date') || '';
-
-  const [selection, setSelection] = useState(() => {
-    if (params.get('category') === 'retreat') {
-      return FALLBACK_ENTRIES.findIndex((entry) => entry.service === 'Surf Retreats');
-    }
-    const byName = FALLBACK_ENTRIES.findIndex(
-      (entry) => entry.service.toLowerCase() === (requestedService || '').toLowerCase()
-    );
-    return byName >= 0 ? byName : clampIndex(requestedService, FALLBACK_ENTRIES.length - 1);
-  });
+  const [pickedOption, setPickedOption] = useState(null);
   const paymentReturn = ['success', 'error'].includes(params.get('payment'));
   const [status, setStatus] = useState(paymentReturn ? 'confirming' : 'idle');
   const [cardAvailable, setCardAvailable] = useState(false);
@@ -135,31 +144,29 @@ export default function Reservation() {
   }, []);
 
   useEffect(() => {
-    getPaymentAvailability().then((data) => setCardAvailable(data.enabled === true)).catch(() => {});
+    let active = true;
+    getPaymentAvailability().then((data) => {
+      if (active) setCardAvailable(data.enabled === true);
+    }).catch(() => {});
     fetchServices()
       .then((data) => {
         const flattened = flattenServices(data);
-        if (flattened) {
-          setServices(flattened);
-          setSelection((prev) => {
-            const requested = requestedService
-              ? flattened.findIndex((entry) => entry.service.toLowerCase() === requestedService.toLowerCase())
-              : -1;
-            if (requested >= 0) return requested;
-            const selected = FALLBACK_ENTRIES[prev];
-            const index = flattened.findIndex((entry) => entry.service === selected?.service && entry.option === selected.option);
-            return Math.max(0, index);
-          });
-        }
+        if (active && flattened) setServices(flattened);
       })
       .catch(() => {});
-  }, [requestedService]);
+
+    return () => { active = false; };
+  }, []);
 
   const pickService = (i) => {
-    setSelection(i);
+    setPickedOption(services[i]);
     setSelectedTime('');
+    clearFieldError('time');
   };
 
+  const selection = pickedOption
+    ? services.findIndex((entry) => entry.service === pickedOption.service && entry.option === pickedOption.option)
+    : findRequestedOption(services, params);
   const selectedEntry = services[selection];
   const isActivity = Boolean(selectedEntry?.requiresTime);
   const unitPrice = selectedEntry?.priceMad;
@@ -185,9 +192,11 @@ export default function Reservation() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!selectedEntry) return;
+
     const raw = Object.fromEntries(new FormData(e.target).entries());
 
-    if (isActivity && !raw.time) {
+    if (isActivity && !timeSlots.includes(raw.time)) {
       setFieldErrors({ time: 'required' });
       setSubmitError(null);
       return;
@@ -201,8 +210,8 @@ export default function Reservation() {
     }
 
     const payload = {
-      service: selectedEntry?.service,
-      option: selectedEntry?.option,
+      service: selectedEntry.service,
+      option: selectedEntry.option,
       date: raw.date,
       time: isActivity ? raw.time : null,
       people: raw.people,
@@ -435,7 +444,10 @@ export default function Reservation() {
                       name="service"
                       value={selection}
                       onChange={(e) => pickService(Number(e.target.value))}
-                      options={services.map((entry, i) => ({ value: i, label: `${entry.service} — ${entry.option}` }))}
+                      options={[
+                        ...(selectedEntry ? [] : [{ value: -1, label: r.servicePlaceholder, disabled: true }]),
+                        ...services.map((entry, i) => ({ value: i, label: `${entry.service} — ${entry.option}` })),
+                      ]}
                     />
                     {selectedEntry?.note && (
                       <p className="-mt-2 text-xs leading-relaxed text-ink-soft">{selectedEntry.note}</p>
@@ -469,8 +481,12 @@ export default function Reservation() {
                     <Select
                       label={r.timeLabel}
                       name="time"
-                      value={selectedTime}
-                      onChange={(e) => { setSelectedTime(e.target.value); clearFieldError('time'); }}
+                      value={timeSlots.includes(selectedTime) ? selectedTime : ''}
+                      onChange={(e) => {
+                        setPickedOption(selectedEntry);
+                        setSelectedTime(e.target.value);
+                        clearFieldError('time');
+                      }}
                       options={[{ value: '', label: r.timePlaceholder || 'Select a time' }, ...timeSlots.map((slot) => ({ value: slot, label: slot }))]}
                       error={fieldErrors.time && r.errors[fieldErrors.time]}
                     />
@@ -550,7 +566,7 @@ export default function Reservation() {
 
                   <button
                     type="submit"
-                    disabled={status === 'sending'}
+                    disabled={status === 'sending' || !selectedEntry}
                     className="btn btn-ink mt-1 w-full disabled:opacity-60"
                   >
                     {status === 'sending' ? r.submitting : r.submit}
@@ -736,7 +752,7 @@ function Select({ label, name, value, onChange, options, error }) {
       <span className="u-label">{label}</span>
       <select name={name} value={value} onChange={onChange} className={`${inputClasses} ${error ? 'border-coral' : ''}`}>
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
           </option>
         ))}

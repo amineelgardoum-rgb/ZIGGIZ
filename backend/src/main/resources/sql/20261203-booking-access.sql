@@ -18,6 +18,10 @@ BEGIN TRY
 
     IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.bookings') AND name = 'ix_booking_slot')
         CREATE INDEX ix_booking_slot ON dbo.bookings (option_id, date, session_time, status);
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.bookings') AND name = 'ix_booking_status_id')
+        CREATE INDEX ix_booking_status_id ON dbo.bookings (status, id);
+    IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.reviews') AND name = 'ix_review_displayed_id')
+        CREATE INDEX ix_review_displayed_id ON dbo.reviews (displayed, id);
     IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.payments') AND name = 'ix_payment_transaction')
         CREATE INDEX ix_payment_transaction ON dbo.payments (provider_transaction_id);
     COMMIT;

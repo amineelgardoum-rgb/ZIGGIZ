@@ -54,34 +54,28 @@ export default function Hero() {
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-ocean-deep/15" />
 
       <div className="wrap flex min-h-[100svh] flex-col items-center justify-center pb-10 pt-28 text-center text-foam sm:pb-16 sm:pt-36">
-        <p className="u-label u-label-light animate-hero-fade" style={{ animationDelay: '200ms' }}>
+        <p className="u-label u-label-light">
           {p.eyebrow}
         </p>
 
         <h1 className="hero-copy mt-5 max-w-5xl font-display text-[clamp(2.5rem,7.2vw,5.75rem)] font-extrabold uppercase leading-[0.94] tracking-[-0.035em]">
           <span className="clip-line">
-            <span className="animate-hero-line block" style={{ animationDelay: '300ms' }}>
+            <span className="animate-hero-line block">
               {p.titleA}
             </span>
           </span>
           <span className="clip-line">
-            <span className="animate-hero-line block text-sun" style={{ animationDelay: '400ms' }}>
+            <span className="animate-hero-line block text-sun">
               {p.titleB}
             </span>
           </span>
         </h1>
 
-        <p
-          className="animate-hero-fade mx-auto mt-5 max-w-2xl text-base leading-relaxed text-foam/85 sm:mt-6 sm:text-lg"
-          style={{ animationDelay: '520ms' }}
-        >
+        <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-foam/85 sm:mt-6 sm:text-lg">
           {p.lead}
         </p>
 
-        <div
-          className="animate-hero-fade mt-8 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row"
-          style={{ animationDelay: '620ms' }}
-        >
+        <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">
           <Link to="/reservation" className="btn btn-accent w-full sm:w-auto">
             {p.cta}
             <span aria-hidden="true" className="btn-arrow">
@@ -96,8 +90,7 @@ export default function Hero() {
         <form
           onSubmit={search}
           aria-label={s.submit}
-          className="animate-hero-fade mt-7 w-full max-w-4xl rounded-2xl border border-white/60 bg-white/95 p-2 text-start shadow-[0_30px_80px_-30px_rgba(4,20,32,0.9)] backdrop-blur-md sm:mt-9"
-          style={{ animationDelay: '720ms' }}
+          className="mt-7 w-full max-w-4xl rounded-2xl border border-white/60 bg-white/95 p-2 text-start shadow-[0_30px_80px_-30px_rgba(4,20,32,0.9)] backdrop-blur-md sm:mt-9"
         >
           <div className="grid gap-1 sm:grid-cols-[1.15fr_1fr_0.8fr_auto] sm:items-stretch">
             <label className="flex min-w-0 items-center gap-3 rounded-xl px-4 py-2.5 transition-colors focus-within:bg-sand-deep/70 sm:py-3">
@@ -175,10 +168,7 @@ export default function Hero() {
           </div>
         </form>
 
-        <ul
-          className="animate-hero-fade mt-6 hidden flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[0.7rem] font-medium uppercase tracking-[0.14em] text-foam/75 sm:flex"
-          style={{ animationDelay: '820ms' }}
-        >
+        <ul className="mt-6 hidden flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[0.7rem] font-medium uppercase tracking-[0.14em] text-foam/75 sm:flex">
           {p.badges.map((badge) => (
             <li key={badge} className="flex items-center gap-2">
               <Check className="size-3.5 text-sun" aria-hidden="true" />

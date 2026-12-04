@@ -4,7 +4,10 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "reviews")
+@Table(name = "reviews", indexes = {
+        // The public guestbook reads displayed reviews ordered by id.
+        @Index(name = "ix_review_displayed_id", columnList = "displayed, id")
+})
 @Setter
 @Getter
 @Builder

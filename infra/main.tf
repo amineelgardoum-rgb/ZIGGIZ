@@ -25,7 +25,6 @@ resource "azurerm_container_registry" "main" {
   tags                = var.tags
 }
 
-# Serverless SQL auto-pauses after an idle hour; cheap for a booking site.
 resource "azurerm_mssql_server" "main" {
   name                          = var.sql_server_name
   resource_group_name           = azurerm_resource_group.main.name
@@ -45,16 +44,18 @@ resource "azurerm_mssql_firewall_rule" "azure_services" {
   end_ip_address   = "0.0.0.0"
 }
 
+# Basic tier: flat, predictable cost and no auto-pause dependency. With
+# scale-to-zero Container Apps and the Hikari pool draining to zero, serverless
+# would also pause; Basic just keeps the first request after idle fast instead
+# of waiting for a database resume.
 resource "azurerm_mssql_database" "main" {
-  name                        = var.database_name
-  server_id                   = azurerm_mssql_server.main.id
-  sku_name                    = "GP_S_Gen5_1"
-  min_capacity                = 0.5
-  auto_pause_delay_in_minutes = 60
-  max_size_gb                 = 32
-  zone_redundant              = false
-  storage_account_type        = "Local"
-  tags                        = var.tags
+  name                 = var.database_name
+  server_id            = azurerm_mssql_server.main.id
+  sku_name             = "Basic"
+  max_size_gb          = 2
+  zone_redundant       = false
+  storage_account_type = "Local"
+  tags                 = var.tags
 }
 
 resource "azurerm_key_vault" "main" {
@@ -176,6 +177,11 @@ resource "azurerm_container_app" "main" {
     identity = azurerm_user_assigned_identity.app.id
   }
 
+  # WARNING: the live app currently uses a manually rotated SQL password and
+  # the secret names `db-url` / `db-password`. Before applying Terraform,
+  # reconcile `var.sql_admin_password` (and the TF_SQL_ADMIN_PASSWORD CI
+  # secret) with the live password; otherwise this plan resets the database
+  # password and the app fails to log in.
   secret {
     name  = "sql-admin-password"
     value = var.sql_admin_password

@@ -207,6 +207,10 @@ for readiness, not liveness; disable auto-pause for production or increase the c
 timeout and add a warm-up; tune the pool against measured concurrency rather than assuming 5
 connections is enough.
 
+Status (2026-12-03): resolved in the deployment. The database is now Basic
+(no auto-pause), `min_replicas = 0`, Hikari uses `minimum-idle = 0` with a
+60-second `idle-timeout`, and `connection-timeout` is 30 seconds.
+
 #### M-3. Admin JWT is long-lived and stored in `localStorage`; there is no CSP
 
 Evidence:

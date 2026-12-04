@@ -28,7 +28,7 @@ architecture diagram.
 | **Scrolling** | Lenis                       | Inertial smooth scrolling                     |
 | **Routing**   | React Router 7              | Client-side page routing                      |
 | **Backend**   | Spring Boot 4.1.3 + Java 17 | REST API, JPA, JWT auth                       |
-| **Database**  | H2 (dev) / Azure SQL (prod) | Fast local dev; serverless SQL in production  |
+| **Database**  | H2 (dev) / Azure SQL Basic (prod) | Fast local dev; flat-cost SQL in production  |
 | **ORM**       | Spring Data JPA + Hibernate | Entity management, lazy loading               |
 | **Auth**      | JWT (jjwt 0.12.6)           | Token-based admin authentication              |
 | **Payments**  | YouCan Pay API v2           | MAD card payments + signed webhooks           |
@@ -43,7 +43,7 @@ graph TB
     Browser["Browser<br/>one HTTPS origin"] -->|"HTTPS"| App
     subgraph Azure["Azure — ziggiz-prod-rg"]
         App["Container App: ziggiz-app<br/>React SPA + Spring Boot /api"]
-        App -->|"JDBC / TLS"| SQL["Azure SQL serverless<br/>ziggizdb"]
+        App -->|"JDBC / TLS"| SQL["Azure SQL Basic<br/>ziggizdb"]
         App -->|"pull"| ACR["ACR: ziggizacr75c729"]
         App -->|"logs"| LOG["Log Analytics"]
         KV["Key Vault"] -.->|"secrets"| App
@@ -734,7 +734,7 @@ Container App. Full instructions:
 ## Notes
 
 - H2 is in-memory in dev — data resets on restart. Production uses Azure SQL
-  serverless via `application-prod.properties`.
+  Basic via `application-prod.properties`.
 - Admin passwords are BCrypt-hashed. The admin account is seeded from
   `ADMIN_PASSWORD`. A fresh local database creates a login only when a password is configured.
 - JWT signing uses `JWT_SECRET` in production; the dev fallback is for local

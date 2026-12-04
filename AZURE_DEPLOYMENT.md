@@ -36,12 +36,12 @@ graph TB
 
     subgraph Azure["Azure — resource group ziggiz-prod-rg"]
         subgraph ACA["Azure Container Apps (Express)"]
-            App["Container App: ziggiz-app<br/>React SPA + Spring Boot /api<br/>0.5 CPU / 1 GiB<br/>min 1, max 3 replicas"]
+            App["Container App: ziggiz-app<br/>React SPA + Spring Boot /api<br/>0.5 CPU / 1 GiB<br/>min 0, max 2 replicas"]
         end
 
         ACR["Azure Container Registry<br/>ziggizacr75c729<br/>Basic, admin disabled"]
         SQL["Azure SQL Server<br/>ziggiz-sql-75c729"]
-        DB[("ziggizdb<br/>Serverless GP_S_Gen5_1<br/>0.5 min vCore, auto-pause 60 min")]
+        DB[("ziggizdb<br/>Basic, 2 GB max")]
         KV["Key Vault<br/>ziggiz-kv-75c729<br/>RBAC"]
         LOG["Log Analytics<br/>ziggiz-logs<br/>30-day retention"]
         ID["User-assigned identity<br/>ziggiz-app-identity"]
@@ -80,16 +80,17 @@ relative `/api` base in production. No CORS configuration is needed.
 - **One deployable artifact:** the multi-stage `backend/Dockerfile` builds the
   React app, copies `frontend/dist` into the Spring Boot JAR's `static/`, and
   ships a single image.
-- **Cost control:** serverless SQL auto-pauses after 60 idle minutes; ACA scales
-  from 1 to 3 replicas on 100 concurrent HTTP requests; Basic ACR is enough for
-  one image.
+- **Cost control:** Basic SQL has a flat monthly cost and no auto-pause; ACA
+  scales from 0 to 2 replicas on 100 concurrent HTTP requests; the Hikari pool
+  drains idle connections instead of pinning five sessions per replica; Basic
+  ACR is enough for one image.
 - **Observability:** container logs and platform metrics flow to Log Analytics.
 
 ## 4. Terraform layout
 
 | File | Contents |
 | --- | --- |
-| `infra/main.tf` | Resource group, Log Analytics, ACR, SQL server/firewall/serverless DB, Key Vault + secrets, identity + AcrPull, ACA environment and app, probes, scaling, outputs |
+| `infra/main.tf` | Resource group, Log Analytics, ACR, SQL server/firewall/Basic DB, Key Vault + secrets, identity + AcrPull, ACA environment and app, probes, scaling, outputs |
 | `infra/variables.tf` | Names, region, SQL credentials, JWT/admin secrets, YouCan Pay flags, image tag, replica bounds, tags |
 | `infra/outputs.tf` | `app_url`, `container_app_fqdn`, `acr_login_server`, `sql_server_fqdn`, `key_vault_name`, `resource_group_name` |
 | `infra/terraform.tfvars.example` | Copy to `terraform.tfvars` (gitignored) and fill secrets |
@@ -99,7 +100,7 @@ Production container settings:
 
 - External ingress, target port `8080`, HTTP only inside the app (TLS is
   terminated by ACA; `allow_insecure_connections = false`).
-- `min_replicas = 1`, `max_replicas = 3`, HTTP scale rule at 100 concurrent
+- `min_replicas = 0`, `max_replicas = 2`, HTTP scale rule at 100 concurrent
   requests.
 - `startup_probe`, `readiness_probe`, `liveness_probe` on `/api/health`.
 - Secrets injected as encrypted Container App secrets. Key Vault stores the
@@ -265,13 +266,14 @@ If you later move to a standard Container Apps environment, switch the
 ## 9. Operations and cost
 
 - **Logs:** `az containerapp logs show -n ziggiz-app -g ziggiz-prod-rg --tail 200`.
-- **SQL pause:** serverless DB auto-pauses after 60 idle minutes. The health
-  probe intentionally does not query SQL, otherwise it would wake the database
-  every few seconds and defeat auto-pause.
-- **Scale:** 1 replica avoids cold starts; raise `max_replicas` or lower
-  `concurrent_requests` if traffic grows.
-- **Cost:** ACA consumption (0.5 vCPU / 1 GiB), Basic ACR, serverless SQL with
-  0.5 min vCore, and 30-day Log Analytics retention. The Key Vault and Log
+- **Connection pool:** Hikari starts with `minimum-idle=0`; idle connections
+  are retired after 60 seconds, so a quiet app holds no Azure SQL sessions.
+  `max-lifetime` is 20 minutes, below Azure SQL's 30-minute idle cutoff. The
+  pool is capped at 5 connections per replica (10 across two replicas).
+- **Scale:** `min_replicas = 0` keeps a quiet app cheap; raise `max_replicas` or
+  lower `concurrent_requests` if traffic grows.
+- **Cost:** ACA consumption (0.5 vCPU / 1 GiB), Basic ACR, Basic SQL (flat
+  monthly cost, 2 GB), and 30-day Log Analytics retention. The Key Vault and Log
   Analytics costs are negligible at this scale.
 - **Static assets:** served from the JAR with long-lived immutable caching for
   `/assets/**`; images use a 30-day cache. For very high traffic, move images

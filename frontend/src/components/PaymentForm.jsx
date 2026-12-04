@@ -63,45 +63,44 @@ export default function PaymentForm({
     };
   }, []);
 
-  // 1. Wait for the global `yp` function. The script has no load event we can
-  // rely on, so poll for a bounded amount of time and offer a retry.
+  // 1. Wait for the global `yp` function. Discard a failed script so a
+  // retry makes a fresh request.
   useEffect(() => {
-    let cancelled = false;
-
     if (typeof window.yp === 'function') {
       setSdkStatus('ready');
       return undefined;
     }
 
-    setSdkStatus('loading');
+    const existing = Array.from(document.scripts).find((script) => script.src === YOUCANPAY_SDK_URL);
+    const script = existing || document.createElement('script');
+    const startedAt = Date.now();
 
-    const existing = Array.from(document.scripts).find((s) => (s.src || '').includes('yp.js'));
-    if (!existing && !document.querySelector('script[data-youcanpay]')) {
-      const script = document.createElement('script');
+    const fail = () => {
+      cleanup();
+      script.remove();
+      setSdkStatus('error');
+    };
+    const poll = window.setInterval(() => {
+      if (typeof window.yp === 'function') {
+        cleanup();
+        setSdkStatus('ready');
+      } else if (Date.now() - startedAt >= SDK_TIMEOUT_MS) {
+        fail();
+      }
+    }, SDK_POLL_MS);
+    function cleanup() {
+      window.clearInterval(poll);
+      script.removeEventListener('error', fail);
+    }
+
+    script.addEventListener('error', fail);
+    if (!existing) {
       script.src = YOUCANPAY_SDK_URL;
       script.async = true;
-      script.dataset.youcanpay = 'true';
       document.head.appendChild(script);
     }
 
-    const startedAt = Date.now();
-    const poll = window.setInterval(() => {
-      if (cancelled) return;
-      if (typeof window.yp === 'function') {
-        window.clearInterval(poll);
-        setSdkStatus('ready');
-        return;
-      }
-      if (Date.now() - startedAt >= SDK_TIMEOUT_MS) {
-        window.clearInterval(poll);
-        setSdkStatus('error');
-      }
-    }, SDK_POLL_MS);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(poll);
-    };
+    return cleanup;
   }, [sdkAttempt]);
 
   // 2. Create and mount the card form. React StrictMode double-invokes this

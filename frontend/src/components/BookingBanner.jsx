@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
+import { FadeRise, MediaSettle, RiseGroup, RiseItem, WordsRise } from './RevealText';
 
 export default function BookingBanner() {
   const { t } = useI18n();
@@ -9,9 +10,10 @@ export default function BookingBanner() {
 
   return (
     <section aria-labelledby="banner-title" className="relative isolate overflow-hidden bg-ocean-deep text-foam">
-      <img
+      <MediaSettle
         src="/images/surf/surf10.jpg"
         alt=""
+        duration={1.4}
         loading="lazy"
         decoding="async"
         className="absolute inset-0 -z-20 h-full w-full object-cover object-[50%_45%]"
@@ -24,22 +26,24 @@ export default function BookingBanner() {
 
       <div className="wrap grid gap-12 py-16 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16 lg:py-24">
         <div className="max-w-xl">
-          <p className="font-script text-3xl text-sun sm:text-4xl">{p.script}</p>
-          <h2 id="banner-title" className="type-h2 mt-2 text-foam">
-            {p.title}
-          </h2>
-          <p className="mt-5 text-[1.0625rem] leading-relaxed text-foam/80">{p.body}</p>
+          <FadeRise as="p" className="font-script text-3xl text-sun sm:text-4xl" y={14}>
+            {p.script}
+          </FadeRise>
+          <WordsRise id="banner-title" text={p.title} as="h2" className="type-h2 mt-2 text-foam" />
+          <FadeRise className="mt-5 text-[1.0625rem] leading-relaxed text-foam/80" delay={0.15}>
+            {p.body}
+          </FadeRise>
 
-          <ul className="mt-7 space-y-3">
+          <RiseGroup as="ul" className="mt-7 space-y-3" stagger={0.06} delay={0.06}>
             {p.points.map((point) => (
-              <li key={point} className="flex items-start gap-3 text-sm text-foam/85">
+              <RiseItem as="li" key={point} className="flex items-start gap-3 text-sm text-foam/85">
                 <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-sun/20 text-sun">
                   <Check className="size-3" aria-hidden="true" />
                 </span>
                 {point}
-              </li>
+              </RiseItem>
             ))}
-          </ul>
+          </RiseGroup>
 
           <Link to="/reservation?category=retreat" className="btn btn-accent mt-8">
             {p.cta}

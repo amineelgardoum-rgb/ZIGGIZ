@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useEffect } from 'react';
+import { MotionConfig } from 'framer-motion';
 import Home from './pages/Home';
 import SeoManager from './components/SeoManager';
 import { useAuth } from './context/AuthContext';
@@ -23,7 +24,7 @@ function ProtectedRoute({ children }) {
 
 export default function App() {
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <ScrollToTop />
       <SeoManager />
       <Suspense fallback={null}>
@@ -42,6 +43,6 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-    </>
+    </MotionConfig>
   );
 }

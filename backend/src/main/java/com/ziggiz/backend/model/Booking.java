@@ -15,7 +15,11 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 @Entity
-@Table(name = "bookings", indexes = @Index(name = "ix_booking_slot", columnList = "option_id, date, session_time, status"))
+@Table(name = "bookings", indexes = {
+        @Index(name = "ix_booking_slot", columnList = "option_id, date, session_time, status"),
+        // Admin lists filter by status and page by id.
+        @Index(name = "ix_booking_status_id", columnList = "status, id")
+})
 @Setter
 @Getter
 @Builder

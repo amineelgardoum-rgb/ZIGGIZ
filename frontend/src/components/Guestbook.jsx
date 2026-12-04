@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext';
 import { fetchReviews, submitReview } from '../lib/api';
+import { RiseGroup, RiseItem } from './RevealText';
 
 const PAGE_SIZE = 6;
 
@@ -72,17 +73,17 @@ export default function Guestbook() {
         </div>
 
         <div className="lg:col-span-9">
-          <ul className="grid gap-8 sm:grid-cols-3">
+          <RiseGroup as="ul" className="grid gap-8 sm:grid-cols-3" stagger={0.07}>
             {quotes.map((q) => (
-              <li key={`${q.name}-${q.quote.slice(0, 12)}`}>
+              <RiseItem as="li" key={`${q.name}-${q.quote.slice(0, 12)}`}>
                 <p className="font-display text-[1.25rem] leading-snug text-ink">&ldquo;{q.quote}&rdquo;</p>
                 <p className="mt-3 text-[0.8125rem] uppercase tracking-[0.1em] text-ink-soft">
                   {q.name}
                   {q.role ? ` · ${q.role}` : ''}
                 </p>
-              </li>
+              </RiseItem>
             ))}
-          </ul>
+          </RiseGroup>
 
           {showForm && (
             <form onSubmit={handleSubmit} className="mt-10 border-t border-hairline pt-6">

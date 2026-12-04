@@ -12,7 +12,7 @@ fixes, Azure deployment, and infrastructure hardening.
   <https://ziggiz-app.whiteisland-efb0a2a8.germanywestcentral.azurecontainerapps.io>
 - One Azure Container App serves the React SPA and the same-origin `/api`; the
   backend has no separate public hostname.
-- Production now runs on **Azure SQL serverless** (not H2), with **Log
+- Production now runs on **Azure SQL Basic** (not H2), with **Log
   Analytics**, **Key Vault**, a **managed identity** for ACR pulls, health
   probes, autoscaling, and immutable image tags.
 - A SQL Server-only bug was found during live verification and fixed: Hibernate
@@ -35,7 +35,7 @@ fixes, Azure deployment, and infrastructure hardening.
 | Key Vault | `ziggiz-kv-75c729` (RBAC) |
 | Log Analytics | `ziggiz-logs` (30 days) |
 | Identity | `ziggiz-app-identity` (AcrPull) |
-| Scaling | 0.5 CPU / 1 GiB, min 1 / max 3 replicas, HTTP scale at 100 concurrent requests |
+| Scaling | 0.5 CPU / 1 GiB, min 0 / max 2 replicas, HTTP scale at 100 concurrent requests |
 
 ## 3. Architecture
 
@@ -46,10 +46,10 @@ graph TB
     end
 
     subgraph Azure["Azure — ziggiz-prod-rg / Germany West Central"]
-        App["Container App: ziggiz-app<br/>React SPA + Spring Boot /api<br/>0.5 CPU / 1 GiB<br/>min 1, max 3"]
+        App["Container App: ziggiz-app<br/>React SPA + Spring Boot /api<br/>0.5 CPU / 1 GiB<br/>min 0, max 2"]
         ACR["ACR: ziggizacr75c729<br/>Basic, admin disabled"]
         SQL["Azure SQL: ziggiz-sql-75c729"]
-        DB[("ziggizdb<br/>Serverless GP_S_Gen5_1<br/>0.5 min vCore, auto-pause 60 min")]
+        DB[("ziggizdb<br/>Basic, 2 GB max")]
         KV["Key Vault: ziggiz-kv-75c729<br/>RBAC"]
         LOG["Log Analytics: ziggiz-logs<br/>30-day retention"]
         ID["Identity: ziggiz-app-identity"]
@@ -123,13 +123,13 @@ Result: `npm test` → **9 tests, 0 failures**; `npm run build` succeeds.
 
 - Resource group, Log Analytics workspace (30 days).
 - ACR Basic with admin disabled.
-- Azure SQL Server + `AllowAzureServices` firewall rule + serverless database
-  (`GP_S_Gen5_1`, min 0.5 vCore, auto-pause 60 min, 32 GB max).
+- Azure SQL Server + `AllowAzureServices` firewall rule + Basic database
+  (2 GB max, flat monthly cost).
 - Key Vault with RBAC; SQL/JWT/admin/YouCan Pay secrets.
 - User-assigned identity with `AcrPull`.
 - Container Apps environment + app:
   - external ingress on 8080, TLS enforced;
-  - `min_replicas = 1`, `max_replicas = 3`;
+  - `min_replicas = 0`, `max_replicas = 2`;
   - HTTP scale rule at 100 concurrent requests;
   - startup/readiness/liveness probes on `/api/health`;
   - production env vars and secrets;
@@ -188,10 +188,13 @@ Performed against the live URL:
    hard 500 on every timed booking in production.
 4. **Static delivery:** compression enabled, immutable asset caching, images
    cached for 30 days.
-5. **Cold starts:** min replica 1.
-6. **Database cost:** serverless SQL auto-pauses after 60 idle minutes; the
-   health probe deliberately avoids SQL so it does not defeat auto-pause.
-7. **Connection pool:** Hikari max pool 5 for the small ACA footprint.
+5. **Cold starts:** scale-to-zero with `min_replicas = 0`; the first request
+   after idle pays the container start.
+6. **Database cost:** Basic SQL has a flat monthly cost and no auto-pause; the
+   health probe deliberately avoids SQL so it does not keep a connection busy.
+7. **Connection pool:** Hikari is capped at 5 connections per replica,
+   drains idle connections to zero, and retires them before Azure SQL's
+   30-minute idle cutoff.
 
 ## 10. Remaining risks / recommendations
 
