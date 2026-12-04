@@ -31,6 +31,13 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
+    public List<ReviewResponse> getLatestDisplayedReviews() {
+        return reviewRepository.findTop3ByDisplayedTrueOrderByIdDesc().stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<ReviewResponse> getAllReviews(ListWindow window) {
         return reviewRepository.findByIdGreaterThanOrderByIdAsc(window.afterId(), window.queryLimit()).stream()
                 .map(this::toResponse)

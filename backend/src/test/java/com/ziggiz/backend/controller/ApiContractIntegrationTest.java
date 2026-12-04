@@ -193,12 +193,20 @@ public class ApiContractIntegrationTest {
                 .body(String.class));
         assertTrue(approved.path("displayed").asBoolean());
 
+        JsonNode latest = json(client.get().uri("/api/reviews/latest").retrieve().body(String.class));
+        assertEquals(3, latest.size());
+        assertEquals(reviewId, latest.get(0).path("id").asLong());
+
         JsonNode rejected = json(client.patch()
                 .uri("/api/reviews/{id}/reject", reviewId)
                 .header("Authorization", "Bearer " + token)
                 .retrieve()
                 .body(String.class));
         assertFalse(rejected.path("displayed").asBoolean());
+
+        JsonNode afterRejection = json(client.get().uri("/api/reviews/latest").retrieve().body(String.class));
+        assertEquals(3, afterRejection.size());
+        assertTrue(afterRejection.get(0).path("id").asLong() < reviewId);
 
         cleanupReview(reviewId);
     }

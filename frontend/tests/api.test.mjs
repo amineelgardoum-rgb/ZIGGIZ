@@ -34,7 +34,7 @@ const server = createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/api/services') {
       return send(res, 200, [{ name: 'Excursions', options: [] }]);
     }
-    if (req.method === 'GET' && req.url === '/api/reviews?after=0&limit=12') {
+    if (req.method === 'GET' && req.url === '/api/reviews/latest') {
       return send(res, 200, []);
     }
     if (req.method === 'GET' && req.url === '/api/payments/availability') {
@@ -87,7 +87,7 @@ test('submitReservation sends the exact backend payload and returns the booking'
 
 test('read endpoints and payment helpers target the documented URLs', async () => {
   assert.deepEqual(await api.fetchServices(), [{ name: 'Excursions', options: [] }]);
-  assert.deepEqual(await api.fetchReviews(), []);
+  assert.deepEqual(await api.fetchLatestReviews(), []);
   assert.deepEqual(await api.getPaymentAvailability(), { enabled: true });
 
   const initiate = await api.initiatePayment(7, 'alex@example.com');

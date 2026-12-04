@@ -86,8 +86,8 @@ export async function fetchServices() {
   return request(`${API_BASE}/api/services`);
 }
 
-export async function fetchReviews(after = 0, limit = 12) {
-  return request(`${API_BASE}/api/reviews?after=${after}&limit=${limit}`);
+export async function fetchLatestReviews() {
+  return request(`${API_BASE}/api/reviews/latest`);
 }
 
 export async function submitReview(data) {

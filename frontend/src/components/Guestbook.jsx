@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/I18nContext';
-import { fetchReviews, submitReview } from '../lib/api';
+import { fetchLatestReviews, submitReview } from '../lib/api';
 import { RiseGroup, RiseItem } from './RevealText';
-
-const PAGE_SIZE = 6;
 
 export default function Guestbook() {
   const { t } = useI18n();
@@ -19,9 +17,9 @@ export default function Guestbook() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchReviews(0, PAGE_SIZE)
-      .then((page) => {
-        if (!cancelled && page.length) setReviews(page);
+    fetchLatestReviews()
+      .then((latest) => {
+        if (!cancelled && latest.length) setReviews(latest);
       })
       .catch(() => {});
     return () => {
@@ -29,7 +27,7 @@ export default function Guestbook() {
     };
   }, []);
 
-  const quotes = (reviews || r.quotes).slice(0, 3).map((q) => ({
+  const quotes = (reviews || r.quotes.slice(0, 3)).map((q) => ({
     quote: q.quote,
     name: q.authorName || q.name,
     role: q.authorRole || q.role || '',

@@ -28,6 +28,11 @@ public class ReviewController {
         return ResponseEntity.ok(reviewService.getDisplayedReviews(window));
     }
 
+    @GetMapping("/latest")
+    public List<ReviewResponse> getLatestDisplayedReviews() {
+        return reviewService.getLatestDisplayedReviews();
+    }
+
     @GetMapping("/all")
     public ResponseEntity<?> getAllReviews(HttpServletRequest request, @Valid @ModelAttribute ListWindow window) {
         jwtUtil.requireAdmin(request.getHeader("Authorization"));

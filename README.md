@@ -293,7 +293,7 @@ sequenceDiagram
 
     Note over User,DB: Review appears on homepage
     User->>FE: Refresh homepage
-    FE->>BE: GET /api/reviews
+    FE->>BE: GET /api/reviews/latest
     BE->>DB: Find reviews where displayed=true
     DB-->>BE: Approved reviews
     BE-->>FE: Reviews list
@@ -424,6 +424,7 @@ flowchart TD
 | `GET`  | `/api/services`   | List all services with options   |
 | `POST` | `/api/bookings`   | Create a booking                 |
 | `GET`  | `/api/reviews`    | Get displayed (approved) reviews |
+| `GET`  | `/api/reviews/latest` | Get up to three of the newest approved reviews |
 | `POST` | `/api/reviews`    | Submit a review (starts hidden)  |
 
 ### Guest payments and signed provider webhooks

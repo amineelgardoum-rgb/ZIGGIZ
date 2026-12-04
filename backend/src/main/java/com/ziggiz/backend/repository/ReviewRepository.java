@@ -27,4 +27,7 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
     @EntityGraph(attributePaths = "user")
     List<Review> findByDisplayedTrueAndIdGreaterThanOrderByIdAsc(long after, Limit limit);
+
+    @EntityGraph(attributePaths = "user")
+    List<Review> findTop3ByDisplayedTrueOrderByIdDesc();
 }
