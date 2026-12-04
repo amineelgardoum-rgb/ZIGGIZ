@@ -75,6 +75,13 @@ resource "azurerm_role_assignment" "deployer_secrets_officer" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Secrets Officer"
   principal_id         = data.azurerm_client_config.current.object_id
+
+  # The CI service principal is granted the same role out-of-band (see
+  # AZURE_DEPLOYMENT.md). This assignment belongs to the human deployer, so
+  # ignore the principal reported by whichever identity runs Terraform.
+  lifecycle {
+    ignore_changes = [principal_id]
+  }
 }
 
 resource "azurerm_key_vault_secret" "sql_admin_password" {

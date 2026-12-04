@@ -243,6 +243,18 @@ Required repository secrets:
 Fork pull requests do not receive secrets; they still run `fmt` and a
 backend-less `validate`.
 
+The CI service principal also needs **Key Vault Secrets Officer** on the vault
+(grant once; this is intentionally not managed by Terraform because the
+Terraform identity changes between local runs and CI):
+
+```bash
+az role assignment create \
+  --assignee-object-id <service-principal-object-id> \
+  --assignee-principal-type ServicePrincipal \
+  --role "Key Vault Secrets Officer" \
+  --scope "$(az keyvault show -n ziggiz-kv-75c729 --query id -o tsv)"
+```
+
 ## 7. Runtime configuration
 
 Production profile: `SPRING_PROFILES_ACTIVE=prod`.
