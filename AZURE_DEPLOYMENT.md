@@ -118,6 +118,10 @@ Production container settings:
 ### 5.2 Configure variables
 
 ```bash
+# First time only: create the remote state account and print its access key.
+./infra/bootstrap-state.sh
+export ARM_ACCESS_KEY='<key printed by bootstrap-state.sh>'
+
 cd infra
 cp terraform.tfvars.example terraform.tfvars
 chmod 600 terraform.tfvars
@@ -125,6 +129,9 @@ chmod 600 terraform.tfvars
 terraform init
 terraform validate
 ```
+
+CI stores the same state key as `TF_BACKEND_ACCESS_KEY`; never commit it or
+`terraform.tfvars`.
 
 The `location` in the example is `Germany West Central` because this
 subscription's "Allowed resource deployment regions" policy blocks
@@ -207,24 +214,34 @@ Required repository secrets:
 
 | Secret | Purpose |
 | --- | --- |
-| `AZURE_SERVICE_CONNECTION` | Azure login for the deploy job |
+| `AZURE_CREDENTIALS` | Azure login for both the CI/CD deploy job and Terraform (service-principal JSON) |
 | `ACR_NAME` | Registry name |
 | `RESOURCE_GROUP` | `ziggiz-prod-rg` |
 | `CONTAINER_APP_NAME` | `ziggiz-app` |
 
 ### `.github/workflows/terraform.yml`
 
-Runs `terraform fmt -check`, `init -backend=false`, `validate`, and `plan` with
-CI placeholder values. **Apply is manual** because this repository uses local
-Terraform state. To enable CI apply, configure an `azurerm` remote backend
-(storage account + container) and add the state credentials, then restore an
-apply job.
+Runs `terraform fmt -check`, `init`, `validate` and `plan` on every change. On a
+push to `main` (or a manual dispatch on `main`) it applies the saved plan
+automatically. State lives in the `ziggiztfstate75c729` Storage account,
+container `tfstate`, key `prod.tfstate`; the workflow authenticates with the
+`TF_BACKEND_ACCESS_KEY` secret. The image is excluded from Terraform, so CI and
+Terraform can run independently; both workflows share the
+`ziggiz-production` concurrency group so they never overlap.
 
-Terraform secrets for the plan/apply template (only needed if you add apply):
+Required repository secrets:
 
-`TF_SQL_ADMIN_PASSWORD`, `TF_JWT_SECRET`, `TF_ADMIN_PASSWORD`,
-`YOUCANPAY_PRIVATE_KEY`, `YOUCANPAY_PUBLIC_KEY`, `ACR_NAME`,
-`SQL_SERVER_NAME`, `KEY_VAULT_NAME`.
+| Secret | Purpose |
+| --- | --- |
+| `AZURE_CREDENTIALS` | Service-principal JSON for Azure login |
+| `TF_BACKEND_ACCESS_KEY` | Azure Storage key for the Terraform state account |
+| `TF_SQL_ADMIN_PASSWORD` | SQL admin password; must match the live database |
+| `TF_JWT_SECRET` / `TF_ADMIN_PASSWORD` | Key Vault secrets |
+| `YOUCANPAY_PRIVATE_KEY` / `YOUCANPAY_PUBLIC_KEY` | YouCan Pay keys (`disabled` until enabled) |
+| `KEY_VAULT_NAME`, `ACR_NAME`, `SQL_SERVER_NAME` | Resource names |
+
+Fork pull requests do not receive secrets; they still run `fmt` and a
+backend-less `validate`.
 
 ## 7. Runtime configuration
 
@@ -276,8 +293,14 @@ If you later move to a standard Container Apps environment, switch the
   monthly cost, 2 GB), and 30-day Log Analytics retention. The Key Vault and Log
   Analytics costs are negligible at this scale.
 - **Static assets:** served from the JAR with long-lived immutable caching for
-  `/assets/**`; images use a 30-day cache. For very high traffic, move images
-  to Blob Storage + CDN.
+  `/assets/**`; images use a 30-day cache. JavaScript is gzip-compressed
+  (`text/javascript` is in the compression mime list) and the hero/destination
+  images are WebP. For very high traffic, move images to Blob Storage + CDN.
+- **Cold start:** `min_replicas = 0` means the first request after idle pays for
+  image pull plus Spring Boot startup. The observed startup is about 23 seconds,
+  with Hibernate's `ddl-auto=update` taking a large share. Set
+  `min_replicas = 1` or add a warm-up ping if first-hit latency matters; moving
+  schema management to Flyway and removing `ddl-auto=update` shortens startup.
 
 ## 10. Troubleshooting
 
@@ -290,6 +313,7 @@ If you later move to a standard Container Apps environment, switch the
 | `The data types time and datetime are incompatible` | Hibernate binds `LocalTime` as datetime. The slot query uses a native `CAST(:sessionTime AS time)`. |
 | Admin login 401 | Check the `admin-password` ACA secret matches the seeded password; the seeder updates the admin hash on boot when it differs. |
 | App unhealthy after `terraform apply` | The image does not exist yet. Complete 5.4/5.5. |
+| First visit after idle is slow | Scale-to-zero cold start plus Hibernate schema update; see section 9. |
 
 ## 11. Security hardening roadmap
 

@@ -251,7 +251,7 @@ resource "azurerm_container_app" "main" {
 
       env {
         name  = "SPRING_DATASOURCE_URL"
-        value = "jdbc:sqlserver://${azurerm_mssql_server.main.name}.database.windows.net:1433;database=${var.database_name};encrypt=true;trustServerCertificate=false;loginTimeout=30"
+        value = "jdbc:sqlserver://${azurerm_mssql_server.main.name}.database.windows.net:1433;databaseName=${var.database_name};encrypt=true;trustServerCertificate=false;loginTimeout=60;"
       }
 
       env {
@@ -348,8 +348,11 @@ resource "azurerm_container_app" "main" {
       template[0].cooldown_period_in_seconds,
       template[0].polling_interval_in_seconds,
       template[0].container[0].liveness_probe[0].transport,
+      template[0].container[0].liveness_probe[0].path,
       template[0].container[0].readiness_probe[0].transport,
+      template[0].container[0].readiness_probe[0].path,
       template[0].container[0].startup_probe[0].transport,
+      template[0].container[0].startup_probe[0].path,
       ingress[0].traffic_weight,
       workload_profile_name,
     ]

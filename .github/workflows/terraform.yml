@@ -12,39 +12,53 @@ on:
       - 'infra/**'
       - '.github/workflows/terraform.yml'
 
+# Serialize production changes with the image deploy workflow.
+concurrency:
+  group: ziggiz-production
+  cancel-in-progress: false
+
 jobs:
   terraform:
-    name: Terraform (fmt, validate, plan)
+    name: Terraform (fmt, validate, plan, apply)
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: infra
+    env:
+      ARM_ACCESS_KEY: ${{ secrets.TF_BACKEND_ACCESS_KEY }}
+      TF_IN_AUTOMATION: '1'
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: '1.9.8'
 
       - name: Azure login
-        uses: azure/login@v2
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: azure/login@v3
         with:
-          creds: ${{ secrets.AZURE_SERVICE_CONNECTION }}
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
 
       - name: Terraform fmt
         run: terraform fmt -check -recursive
 
+      # Fork PRs do not receive secrets, so validate without the remote backend.
+      - name: Terraform Init (fork PR, no backend)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: terraform init -backend=false -input=false
+
       - name: Terraform Init
-        run: terraform init -backend=false
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: terraform init -input=false
 
       - name: Terraform Validate
         run: terraform validate
 
-      # On main use real secrets; on PRs fall back to placeholders so the plan
-      # still validates the configuration without touching production.
       - name: Write terraform.tfvars
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           SQL_ADMIN_PASSWORD: ${{ secrets.TF_SQL_ADMIN_PASSWORD }}
           JWT_SECRET: ${{ secrets.TF_JWT_SECRET }}
@@ -55,30 +69,37 @@ jobs:
           SQL_SERVER_NAME: ${{ secrets.SQL_SERVER_NAME }}
           KEY_VAULT_NAME: ${{ secrets.KEY_VAULT_NAME }}
         run: |
+          : "${SQL_ADMIN_PASSWORD:?missing TF_SQL_ADMIN_PASSWORD}"
+          : "${JWT_SECRET:?missing TF_JWT_SECRET}"
+          : "${ADMIN_PASSWORD:?missing TF_ADMIN_PASSWORD}"
+          : "${ACR_NAME:?missing ACR_NAME}"
+          : "${SQL_SERVER_NAME:?missing SQL_SERVER_NAME}"
+          : "${KEY_VAULT_NAME:?missing KEY_VAULT_NAME}"
           cat > terraform.tfvars <<EOF
           project_name           = "ziggiz"
           resource_group_name    = "ziggiz-prod-rg"
           location               = "Germany West Central"
-          acr_name               = "${ACR_NAME:-ziggizacrci}"
+          acr_name               = "${ACR_NAME}"
           container_app_name     = "ziggiz-app"
           container_app_env_name = "ziggiz-env"
-          sql_server_name        = "${SQL_SERVER_NAME:-ziggiz-sql-ci}"
+          sql_server_name        = "${SQL_SERVER_NAME}"
           database_name          = "ziggizdb"
           sql_admin_login        = "ziggizadmin"
-          sql_admin_password     = "${SQL_ADMIN_PASSWORD:-REPLACE_WITH_STRONG_PASSWORD}"
-          key_vault_name         = "${KEY_VAULT_NAME:-ziggiz-kv-ci}"
-          jwt_secret             = "${JWT_SECRET:-REPLACE_WITH_32_PLUS_RANDOM_CHARACTERS}"
-          admin_password         = "${ADMIN_PASSWORD:-REPLACE_WITH_STRONG_ADMIN_PASSWORD}"
+          sql_admin_password     = "${SQL_ADMIN_PASSWORD}"
+          key_vault_name         = "${KEY_VAULT_NAME}"
+          jwt_secret             = "${JWT_SECRET}"
+          admin_password         = "${ADMIN_PASSWORD}"
           youcanpay_enabled      = "false"
-          youcanpay_private_key  = "${YOUCANPAY_PRIVATE_KEY:-disabled}"
-          youcanpay_public_key   = "${YOUCANPAY_PUBLIC_KEY:-disabled}"
+          youcanpay_private_key  = "${YOUCANPAY_PRIVATE_KEY}"
+          youcanpay_public_key   = "${YOUCANPAY_PUBLIC_KEY}"
           youcanpay_sandbox      = "false"
           EOF
 
       - name: Terraform Plan
-        run: terraform plan -input=false -lock-timeout=5m
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: terraform plan -input=false -lock-timeout=5m -out=tfplan
 
-      # Apply is intentionally manual: this repo uses local Terraform state
-      # (infra/terraform.tfstate, gitignored). Applying from CI without a
-      # remote backend would start with empty state and try to recreate live
-      # resources. Configure an azurerm backend first, then add an apply job.
+      # Apply only from main, and only after the plan above succeeded.
+      - name: Terraform Apply
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        run: terraform apply -input=false -auto-approve -lock-timeout=5m tfplan

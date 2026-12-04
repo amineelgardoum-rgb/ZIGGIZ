@@ -41,7 +41,7 @@ export default function Hero() {
   return (
     <section id="top" aria-label={p.eyebrow} className="relative isolate overflow-hidden bg-ocean-deep">
       <img
-        src="/images/background/taghazout.jpg"
+        src="/images/background/taghazout.webp"
         alt={p.imageAlt}
         fetchPriority="high"
         decoding="async"

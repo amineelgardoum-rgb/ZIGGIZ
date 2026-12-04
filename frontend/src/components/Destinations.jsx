@@ -4,11 +4,11 @@ import { useI18n } from '../i18n/I18nContext';
 import { FadeRise, MediaSettle, WordsRise } from './RevealText';
 
 const DESTINATION_MEDIA = [
-  { img: '/images/background/taghazout.jpg', href: '/reservation?service=Surf%20Hostel' },
+  { img: '/images/background/taghazout.webp', href: '/reservation?service=Surf%20Hostel' },
   { img: '/images/surf/surf9.jpeg', href: '/reservation?service=Surf%20Lessons' },
   { img: '/images/background/aghroud.png', href: '/reservation?service=Excursions' },
   { img: '/images/activities/activitie3.jpg', href: '/reservation?service=Excursions' },
-  { img: '/images/background/agadir.jpg', href: '/reservation?service=Excursions' },
+  { img: '/images/background/agadir.webp', href: '/reservation?service=Excursions' },
 ];
 
 export default function Destinations() {

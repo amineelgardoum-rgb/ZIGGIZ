@@ -53,7 +53,7 @@ export default function SignIn() {
       <div className="relative isolate min-h-[calc(100svh-1rem)] overflow-hidden rounded-[2rem] bg-ocean-deep text-foam">
         <div className="absolute inset-0 -z-10">
           <img
-            src="/images/background/taghazout.jpg"
+            src="/images/background/taghazout.webp"
             alt=""
             className="h-full w-full object-cover"
             loading="lazy"
